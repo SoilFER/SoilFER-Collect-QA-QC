@@ -1,0 +1,13 @@
+{
+  "name": "soilfer-validation-engine",
+  "version": "1.0.0",
+  "description": "Deterministic QA/QC validation engine for SoilFER soil sampling data. Designed for n8n Code node.",
+  "main": "src/validate.js",
+  "scripts": {
+    "test": "node --test tests/validate.test.js",
+    "test:verbose": "node --test --test-reporter spec tests/validate.test.js"
+  },
+  "keywords": ["soilfer", "qa", "qc", "validation", "kobo"],
+  "license": "UNLICENSED",
+  "private": true
+}

@@ -194,22 +194,26 @@ STEP 1 — Propose Google Sheet schema + tabs
 - This is a NEW sheet, independent from the existing land-cover sheet.
 STOP for approval.
 
-STEP 2 — Implement validation engine module (deterministic)
-- A standalone JS/TS module with:
-  - input: normalized Kobo record JSON
-  - output: { derived_fields, errors[], warnings[], correction_proposals[] }
-- Include unit tests for critical rules.
+STEP 2 — Implement validation engine (deterministic, n8n-only)
+- The validation engine runs ONLY inside n8n Code nodes. The webapp does NOT run validation.
+- Code is designed for copy-paste into n8n Code node (self-contained JS, no imports).
+- A reference copy with unit tests is kept in `validation-engine/` for development/testing.
+- Input: raw Kobo record JSON
+- Output: { derived_fields, errors[], warnings[], correction_proposals[] }
+- Include unit tests for critical rules (run via Node.js locally).
 STOP for approval.
 
 STEP 3 — Implement n8n workflow changes (local)
 - Provide the node-by-node plan (Kobo fetch, filter new UUID, validation, sheet update, HTML report).
 - Provide the code for the n8n Code node(s) and exact sheet update mapping.
+- The validation engine from Step 2 is embedded in the n8n Code node.
 STOP for approval.
 
 STEP 4 — Implement web app backend on VM
-- Provide minimal API first (read-only), then write endpoints.
+- The webapp reads QC results from the Google Sheet and displays them. No validation logic.
+- Provide minimal API first (read-only), then write endpoints for reviewer decisions.
 - Implement Google Sheet read/write via service account.
-- Implement audit logging.
+- Implement audit logging (append to Audit_Log tab).
 STOP for approval.
 
 STEP 5 — Implement web app frontend on VM
