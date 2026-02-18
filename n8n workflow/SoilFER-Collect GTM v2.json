@@ -1,0 +1,1812 @@
+{
+  "name": "SoilFER-Collect GTM v2",
+  "nodes": [
+    {
+      "parameters": {
+        "modelName": "models/gemini-pro-latest",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        2288,
+        -576
+      ],
+      "id": "5d157f5c-0c42-4c11-b897-588fdade145d",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "GpbsQscwAiWhK0nz",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 21
+            }
+          ]
+        }
+      },
+      "id": "dd78fba7-c1df-4fc9-a031-1f9ae023d79e",
+      "name": "Daily Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        64,
+        -864
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5a460eca-0e39-459f-aa26-6f44538ba7ad",
+              "name": "filter_date",
+              "value": "=={{ $today.minus({days: 5}).format('yyyy-MM-dd') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1249deb8-7c8b-4710-8c3f-648617ff7424",
+      "name": "Set Filter Date (5 days ago)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        288,
+        -864
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1BL7ACqvv3gnCnKkXHHfuzTvR3Rs3xDaaqRCosJKMsn0/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Site",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1BL7ACqvv3gnCnKkXHHfuzTvR3Rs3xDaaqRCosJKMsn0/edit#gid=0"
+        },
+        "options": {}
+      },
+      "id": "841f0d9b-5fd1-4982-9422-eef94a3ae73b",
+      "name": "Get Existing UUIDs",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        624,
+        -848
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "FUY8w7y42Z4APibm",
+          "name": "Google Service Account account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "fieldsToMatchString": "uuid",
+        "joinMode": "keepNonMatches",
+        "outputDataFrom": "input1",
+        "options": {}
+      },
+      "id": "d83a3619-1f66-47be-bf31-70b21e7b71a0",
+      "name": "Filter New Records Only",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        992,
+        -944
+      ],
+      "notes": "Input 1: Kobo (5 días)\nInput 2: Sheet (Existentes)\nMode: Remove Key Matches"
+    },
+    {
+      "parameters": {
+        "url": "https://kf.soilfer-data.fao.org/api/v2/assets/aYU8RNGWtCtwTJh2ph6FdM/data/",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "format",
+              "value": "json"
+            },
+            {
+              "name": "query",
+              "value": "={{ JSON.stringify({ \"_submission_time\": { \"$gte\": $today.minus({days: 3}).format('yyyy-MM-dd') } }) }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "f166535f191d1ac07229c1ed9724d8b9481ae9e4"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "86427256-29ae-45b9-9ebc-c9df3a50389d",
+      "name": "Get Recent Kobo Data (Corrected)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        576,
+        -1072
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// PROCESS DATA (Parsing & Cleaning + Subsampling Data Extraction)\n\nconst inputItem = $input.all()[0];\nif (!inputItem) return [];\n\nconst rawJson = inputItem.json;\n\n// 1. Desempaquetado del Array (Soporte estándar, GeoJSON y API v2)\nlet items = [];\nif (Array.isArray(rawJson)) {\n  items = rawJson;\n} else if (rawJson.features && Array.isArray(rawJson.features)) {\n  items = rawJson.features;\n} else if (rawJson.results && Array.isArray(rawJson.results)) {\n  items = rawJson.results;\n} else {\n  items = [rawJson];\n}\n\nconst processedItems = [];\n\nfor (const row of items) {\n\n  // Soporte GeoJSON (properties)\n  let data = row;\n  let geometry = null;\n  if (row.type === 'Feature' && row.properties) {\n      data = row.properties;\n      geometry = row.geometry;\n  }\n\n  // --- A. IDENTIFICADORES Y METADATA ---\n  const uuid = data._uuid || data['formhub/uuid'] || null;\n  const submission_time = data._submission_time || null;\n  const today = data.today || null;\n  const surveyor = data['soilFER_collect/section0_general_Info/surveyor_name'] || data.username || 'unknown';\n\n  // IDs de Sitio\n  const site_id = data['soilFER_collect/soil_description_sampling/Site_identification/site_id'] || '';\n  const psu_id = site_id ? site_id.split(/[-_]/)[0] : '';\n\n  // Geopoint\n  let geopoint = data['soilFER_collect/soil_description_sampling/Site_identification/geopoint'];\n  if (!geopoint && geometry && geometry.coordinates) {\n      geopoint = `${geometry.coordinates[1]} ${geometry.coordinates[0]}`;\n  }\n\n  // --- B. DATOS DE MUESTREO (FÍSICO) ---\n  const sampledVal = data['soilFER_collect/soil_description_sampling/sampling_status/sampling_succeeded'];\n  const sampled = (sampledVal === 'yes' || sampledVal === true);\n\n  const qr_top = data['soilFER_collect/soil_description_sampling/barcode_scan/barcode_d1'] || '';\n  const qr_sub = data['soilFER_collect/soil_description_sampling/barcode_scan/barcode_d2'] || '';\n\n  // Profundidades (Depth) - Solo de R0 como antes\n  const depth_d1 = parseFloat(data['soilFER_collect/soil_description_sampling/sampling/sample_R0/d1_r0'] || 0);\n  const depth_d2 = parseFloat(data['soilFER_collect/soil_description_sampling/sampling/sample_R0/d2_r0'] || 0);\n\n  // Densidad Aparente (Bulk Density - Promedios)\n  const average_d1 = parseFloat(data['soilFER_collect/soil_description_sampling/sampling/sample_P3/average_d1'] || 0);\n  const average_d2 = parseFloat(data['soilFER_collect/soil_description_sampling/sampling/sample_P3/average_d2'] || 0);\n\n  // --- B2. SUBSAMPLING POINTS - DEPTH-BASED VALIDATION (NEW) ---\n  // Determine if samples were taken at each of the 4 points (R0, P1, P2, P3)\n  // Based on depth thresholds: d1 >= 10cm (topsoil), d2 >= 40cm (subsoil)\n\n  // Helper: Check if a subsample was taken based on depth thresholds\n  const checkSubsample = (samplePath, d1Field, d2Field) => {\n    const d1 = parseFloat(data[`${samplePath}/${d1Field}`] || 0);\n    const d2 = parseFloat(data[`${samplePath}/${d2Field}`] || 0);\n\n    return {\n      d1_taken: d1 >= 10,  // Topsoil taken if depth >= 10cm\n      d2_taken: d2 >= 40   // Subsoil taken if depth >= 40cm\n    };\n  };\n\n  // Extract status for each subsampling point\n  // Points: R0, P1, P2, P3\n  const r0_status = checkSubsample('soilFER_collect/soil_description_sampling/sampling/sample_R0', 'd1_r0', 'd2_r0');\n  const p1_status = checkSubsample('soilFER_collect/soil_description_sampling/sampling/sample_P1', 'd1_p1', 'd2_p1');\n  const p2_status = checkSubsample('soilFER_collect/soil_description_sampling/sampling/sample_P2', 'd1_p2', 'd2_p2');\n  const p3_status = checkSubsample('soilFER_collect/soil_description_sampling/sampling/sample_P3', 'd1_p3', 'd2_p3');\n\n  // Calculate how many d1 subsamples were taken (topsoil, >= 10cm)\n  const subsamples_d1_taken = [\n    r0_status.d1_taken,\n    p1_status.d1_taken,\n    p2_status.d1_taken,\n    p3_status.d1_taken\n  ].filter(Boolean).length;\n\n  // Calculate how many d2 subsamples were taken (subsoil, >= 40cm)\n  const subsamples_d2_taken = [\n    r0_status.d2_taken,\n    p1_status.d2_taken,\n    p2_status.d2_taken,\n    p3_status.d2_taken\n  ].filter(Boolean).length;\n\n  // --- C. DESCRIPCIÓN DEL PAISAJE Y FOTOS ---\n  const landform = data['soilFER_collect/landscape_description/landform_classification'] || '';\n\n  // Fotos (Boolean: true si existe URL/nombre, false si no)\n  const has_soil_photo = !!(data['soilFER_collect/soil_description_sampling/soil_description/land_feature_photos_001/photo_soil1']);\n  const has_photo_north = !!(data['soilFER_collect/landscape_description/land_feature_photos/photo_north']);\n  const has_photo_east = !!(data['soilFER_collect/landscape_description/land_feature_photos/photo_east']);\n  const has_photo_south = !!(data['soilFER_collect/landscape_description/land_feature_photos/photo_south']);\n  const has_photo_west = !!(data['soilFER_collect/landscape_description/land_feature_photos/photo_west']);\n\n  // --- D. DESCRIPCIÓN DE COBERTURA (LANDCOVER ARRAY) ---\n  const landcoverArr = data['soilFER_collect/landcover_description'];\n  let landcover_type = '';\n\n  if (Array.isArray(landcoverArr) && landcoverArr.length > 0) {\n      const lcData = landcoverArr[0];\n      landcover_type = lcData['soilFER_collect/landcover_description/dominant_landcover/land_cover_types'] || '';\n  }\n\n  // Normalize landcover array - shorten field names\n  const landcover_description = (landcoverArr || []).map(component => {\n    const prefix = 'soilFER_collect/landcover_description/dominant_landcover/';\n\n    return {\n      // Basic fields\n      landcover: component[`${prefix}landcover`] || '',\n      percentage: parseFloat(component[`${prefix}Maximum`] || 0),\n      total: parseFloat(component[`${prefix}Total`] || 0),\n      classification: component[`${prefix}land_cover_types`] || '',\n      recommendation: component[`${prefix}Recommendation`] || '',\n\n      // Vegetated fields\n      artificiality: component[`${prefix}group_mz57q81/vegetation_artificiality_001`] || '',\n      veg_type: component[`${prefix}group_mz57q81/Cultivated_vegatation/main_vegetation_type`] || '',\n      category: component[`${prefix}group_mz57q81/Cultivated_vegatation/category_001`] || '',\n      basic_grains: component[`${prefix}group_mz57q81/Cultivated_vegatation/basic_grains`] || '',\n      natural_pastures: component[`${prefix}group_mz57q81/Cultivated_vegatation/natural_pastures`] || '',\n      season: component[`${prefix}group_mz57q81/Cultivated_vegatation/season`] || '',\n      season_type: component[`${prefix}group_mz57q81/Cultivated_vegatation/on_season_type`] || '',\n      frequency: component[`${prefix}group_mz57q81/Cultivated_vegatation/frequency`] || '',\n      water_supply: component[`${prefix}group_mz57q81/Cultivated_vegatation/water_supply`] || '',\n\n      // Non-vegetated fields\n      non_veg_area: component[`${prefix}artificial_surfaces_group/Non_vegetated_area`] || '',\n      off_season_type: component[`${prefix}artificial_surfaces_group/off_season_type`] || ''\n    };\n  });\n\n  // --- E. OTROS DATOS ---\n  const total_percentage = parseFloat(data['soilFER_collect/Total_Percentage'] || 0);\n  const comments = data['soilFER_collect/group_we8pb85/final_comments_site'] || '';\n\n  // --- F. ANÁLISIS DE TIEMPO (Calculado) ---\n  const startRaw = data['start'];\n  let durationMinutes = 0;\n  let startTimeClean = \"\";\n\n  if (startRaw && submission_time) {\n      const startDate = new Date(startRaw);\n      const submitDate = new Date(submission_time);\n      durationMinutes = Math.floor((submitDate - startDate) / (1000 * 60));\n      startTimeClean = startRaw.split('.')[0];\n  }\n\n  // --- SALIDA FINAL (Sin Validación) ---\n  processedItems.push({\n    json: {\n      // Metadatos\n      uuid,\n      submission_time,\n      start_time: startTimeClean,\n      duration_min: durationMinutes,\n      surveyor,\n      today,\n\n      // Identificación\n      site_id,\n      psu_id,\n      geopoint,\n\n      // Muestreo\n      sampled,\n      qr_top,\n      qr_sub,\n\n      // *** NEW: Subsampling data ***\n      subsamples_d1_taken,     // Count: 0-4 (topsoil samples)\n      subsamples_d2_taken,     // Count: 0-4 (subsoil samples)\n\n      // Raw subsample status (for detailed analysis if needed)\n      r0_status,\n      p1_status,\n      p2_status,\n      p3_status,\n\n      // Paisaje y Cobertura\n      landform,\n      landcover_type,\n      total_percentage,\n      landcover_description,  // Full array for Land Cover HTML node\n\n      // Fotos (Checklist)\n      has_soil_photo,\n      has_photo_north,\n      has_photo_east,\n      has_photo_south,\n      has_photo_west,\n\n      // Extra\n      comments\n    }\n  });\n}\n\nreturn processedItems;\n"
+      },
+      "id": "dc842471-82f8-4295-b77d-82e81ded7627",
+      "name": "Process and Validate KoboToolbox Data1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        -1072
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "value": "1W3pmJQPO3KCWezOPrk3rPw4v2vdF6nBrnCKm8TLmHDI",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 156988016,
+          "mode": "list",
+          "cachedResultName": "GTM",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1W3pmJQPO3KCWezOPrk3rPw4v2vdF6nBrnCKm8TLmHDI/edit#gid=156988016"
+        },
+        "options": {}
+      },
+      "id": "a32e01af-5ac5-429f-b20a-a1ff7c3468fa",
+      "name": "Get PSU Extents (Reference)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        624,
+        -672
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "FUY8w7y42Z4APibm",
+          "name": "Google Service Account account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "fieldsToMatchString": "psu_id",
+        "joinMode": "enrichInput1",
+        "options": {}
+      },
+      "id": "69f00fe1-0fab-444c-9628-cb4a8fbdd12f",
+      "name": "Filter New Records Only1",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1152,
+        -864
+      ],
+      "notes": "Input 1: Kobo (5 días)\nInput 2: Sheet (Existentes)\nMode: Remove Key Matches"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================================\n// CODE NODE 4: COMBINE ALL SECTIONS + AI RECOMMENDATIONS\n// ============================================================\n// Input: Expects MERGED data from two branches:\n//   - Branch 1 (AI output): text field with JSON recommendations\n//   - Branch 2 (HTML sections): psuSectionHtml, sitesSectionHtml, batchStats\n// Output: Complete HTML email ready to send\n\nconst allItems = $input.all();\n\n// Separate AI output from HTML sections\nlet aiOutput = null;\nlet htmlData = null;\n\nfor (const item of allItems) {\n  if (item.json.text) {\n    // This is the AI recommendation output\n    aiOutput = item.json.text;\n  } else if (item.json.psuSectionHtml) {\n    // This is the HTML sections data\n    htmlData = item.json;\n  }\n}\n\n// Extract HTML sections\nconst psuSectionHtml = htmlData?.psuSectionHtml || '';\nconst sitesSectionHtml = htmlData?.sitesSectionHtml || '';\nconst landCoverSectionHtml = htmlData?.landCoverSectionHtml || ''; // NEW: Land cover section\nconst batchStats = htmlData?.batchStats || { totalSites: 0, totalErrors: 0 };\n\n// Calculate quality percentage\nconst totalSites = batchStats.totalSites || 0;\nconst totalErrors = batchStats.totalErrors || 0;\nconst qualityPercentage = totalSites > 0\n  ? Math.round(((totalSites - totalErrors) / totalSites) * 100)\n  : 0;\n\n// Parse AI recommendations\nlet aiRecommendations = [];\ntry {\n  // Clean potential markdown formatting\n  const cleanJson = (aiOutput || '[]')\n    .replace(/```json/g, '')\n    .replace(/```/g, '')\n    .trim();\n\n  aiRecommendations = JSON.parse(cleanJson);\n} catch (e) {\n  // Fallback if AI fails\n  aiRecommendations = [{\n    priority: \"ERROR\",\n    emoji: \"⚠️\",\n    action: \"Error al generar recomendaciones\",\n    details: \"El análisis automatizado falló. Revisar manualmente los datos.\"\n  }];\n}\n\n// Helper: Convert AI recommendations to HTML bullets\nconst generateAiRecommendationsHtml = (recommendations) => {\n  // Sort by priority\n  const priorityOrder = { CRITICAL: 1, IMPORTANT: 2, MINOR: 3, POSITIVE: 4, ERROR: 5 };\n  const sorted = recommendations.sort((a, b) =>\n    (priorityOrder[a.priority] || 99) - (priorityOrder[b.priority] || 99)\n  );\n\n  return sorted.map(rec => {\n    // Color coding based on priority\n    const colors = {\n      CRITICAL: '#c0392b',\n      IMPORTANT: '#e67e22',\n      MINOR: '#7f8c8d',\n      POSITIVE: '#27ae60',\n      ERROR: '#8e44ad'\n    };\n\n    const color = colors[rec.priority] || '#7f8c8d';\n\n    return `\n      <li style=\"margin-bottom: 10px;\">\n        <div style=\"display: flex; align-items: start;\">\n          <span style=\"font-size: 18px; margin-right: 8px;\">${rec.emoji}</span>\n          <div>\n            <strong style=\"color: ${color};\">${rec.action}</strong>\n            <div style=\"font-size: 12px; color: #555; margin-top: 3px;\">${rec.details}</div>\n          </div>\n        </div>\n      </li>`;\n  }).join('\\n');\n};\n\nconst recommendationsHtml = generateAiRecommendationsHtml(aiRecommendations);\n\n// Generate complete HTML email\nconst finalHtml = `\n<!-- INICIO DEL REPORTE -->\n<div style=\"background-color: #f4f7f9; padding: 20px; font-family: Helvetica, Arial, sans-serif; color: #333;\">\n\n  <!-- CONTENEDOR PRINCIPAL -->\n  <div style=\"max-width: 800px; margin: 0 auto; background: #ffffff; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); overflow: hidden;\">\n\n    <!-- HEADER -->\n    <div style=\"background: #2c3e50; padding: 20px; text-align: center;\">\n      <h2 style=\"margin: 0; color: #ffffff; font-size: 24px;\">Reporte Operativo Diario</h2>\n      <p style=\"margin: 5px 0 0; color: #ecf0f1; font-size: 14px;\">Proyecto SoilFER • Guatemala</p>\n    </div>\n\n    <!-- DASHBOARD (Executive Summary) -->\n    <div style=\"padding: 20px; border-bottom: 1px solid #eee;\">\n      <table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"text-align: center;\">\n        <tr>\n          <td width=\"33%\" style=\"border-right: 1px solid #eee;\">\n            <span style=\"font-size: 28px; font-weight: bold; color: #2c3e50; display: block;\">${totalSites}</span>\n            <span style=\"font-size: 11px; text-transform: uppercase; color: #7f8c8d; font-weight: bold;\">Sitios Totales</span>\n          </td>\n          <td width=\"33%\" style=\"border-right: 1px solid #eee;\">\n            <span style=\"font-size: 28px; font-weight: bold; color: #c0392b; display: block;\">${totalErrors}</span>\n            <span style=\"font-size: 11px; text-transform: uppercase; color: #7f8c8d; font-weight: bold;\">Observaciones</span>\n          </td>\n          <td width=\"33%\">\n            <span style=\"font-size: 28px; font-weight: bold; color: #27ae60; display: block;\">${qualityPercentage}%</span>\n            <span style=\"font-size: 11px; text-transform: uppercase; color: #7f8c8d; font-weight: bold;\">Calidad</span>\n          </td>\n        </tr>\n      </table>\n    </div>\n\n    <!-- PSU SECTION (Injected from Code Node 1) -->\n    ${psuSectionHtml}\n\n    <!-- SITES SECTION (Injected from Code Node 2) -->\n    ${sitesSectionHtml}\n\n    <!-- LAND COVER SECTION (Injected from Code Node 3) -->\n    ${landCoverSectionHtml}\n\n    <!-- AI-GENERATED RECOMMENDATIONS (From Gemini) -->\n    <div style=\"background: #e8f4f8; padding: 20px; border-top: 1px solid #d1e7dd;\">\n      <h4 style=\"margin-top: 0; color: #2980b9;\">\n        🤖 Análisis Automatizado - Acciones Requeridas\n      </h4>\n      <ul style=\"padding-left: 20px; margin: 0; list-style: none;\">\n        ${recommendationsHtml}\n      </ul>\n      <div style=\"margin-top: 15px; padding: 10px; background: #fff; border-left: 3px solid #3498db; font-size: 11px; color: #7f8c8d;\">\n        <strong>Nota:</strong> Este análisis fue generado automáticamente por IA.\n        Revise los detalles en las secciones anteriores antes de tomar acciones.\n      </div>\n    </div>\n\n  </div>\n\n  <!-- FOOTER -->\n  <div style=\"text-align: center; margin-top: 20px; color: #bdc3c7; font-size: 11px;\">\n    Generated by SoilFER AI • ${new Date().toISOString().split('T')[0]}\n  </div>\n</div>\n<!-- FIN DEL REPORTE -->\n`.trim();\n\n// Return final output\nreturn [{\n  json: {\n    htmlContent: finalHtml\n  }\n}];\n"
+      },
+      "id": "b349501a-fe8d-46d3-b7d8-1601a5d32ad8",
+      "name": "Clean HTML (Safety Net)1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1888,
+        -464
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "marcos.angelini@fao.org, pablo.ruizmazariegos@fao.org, filippo.sarvia@fao.org, yusuf.yigini@fao.org, angelini75@gmail.com",
+        "subject": "=Resumen Diario SoilFER",
+        "message": "={{ $json.htmlContent }}",
+        "options": {}
+      },
+      "id": "b2fd8bd8-7ac3-4b1c-919f-61727f988aac",
+      "name": "Send Daily Report Email1",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2112,
+        -464
+      ],
+      "webhookId": "bfb5be47-20bd-4bad-b186-e03e16254f1b",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "aE1qUeqs4OWXzwpH",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.all()[0].json;\nreturn data.detailedRecords.map(site => ({ json: site }));"
+      },
+      "id": "0ab817bd-7723-4e27-b99d-0d5043039b28",
+      "name": "Prepare Site Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1824,
+        -1328
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1BL7ACqvv3gnCnKkXHHfuzTvR3Rs3xDaaqRCosJKMsn0/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Site",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1BL7ACqvv3gnCnKkXHHfuzTvR3Rs3xDaaqRCosJKMsn0/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "uuid"
+          ],
+          "schema": [
+            {
+              "id": "uuid",
+              "displayName": "uuid",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "submission_time",
+              "displayName": "submission_time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "start_time",
+              "displayName": "start_time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "duration_min",
+              "displayName": "duration_min",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "surveyor",
+              "displayName": "surveyor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "today",
+              "displayName": "today",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "site_id",
+              "displayName": "site_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "psu_id",
+              "displayName": "psu_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "geopoint",
+              "displayName": "geopoint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sampled",
+              "displayName": "sampled",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "qr_top",
+              "displayName": "qr_top",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "qr_sub",
+              "displayName": "qr_sub",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "depth_d1",
+              "displayName": "depth_d1",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "depth_d2",
+              "displayName": "depth_d2",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "average_d1",
+              "displayName": "average_d1",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "average_d2",
+              "displayName": "average_d2",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "landform",
+              "displayName": "landform",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "landcover_type",
+              "displayName": "landcover_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total_percentage",
+              "displayName": "total_percentage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "has_soil_photo",
+              "displayName": "has_soil_photo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "comments",
+              "displayName": "comments",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Validation_Status",
+              "displayName": "Validation_Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Errors",
+              "displayName": "Errors",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "landcover_total",
+              "displayName": "landcover_total",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "subsamples_d1_taken",
+              "displayName": "subsamples_d1_taken",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "subsamples_d2_taken",
+              "displayName": "subsamples_d2_taken",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "r0_status",
+              "displayName": "r0_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "p1_status",
+              "displayName": "p1_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "p2_status",
+              "displayName": "p2_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "p3_status",
+              "displayName": "p3_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "landcover_description",
+              "displayName": "landcover_description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "has_photo_north",
+              "displayName": "has_photo_north",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "has_photo_east",
+              "displayName": "has_photo_east",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "has_photo_south",
+              "displayName": "has_photo_south",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "has_photo_west",
+              "displayName": "has_photo_west",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "iso3",
+              "displayName": "iso3",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "psu_type",
+              "displayName": "psu_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "min_lat",
+              "displayName": "min_lat",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "max_lat",
+              "displayName": "max_lat",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "min_lon",
+              "displayName": "min_lon",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "max_lon",
+              "displayName": "max_lon",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Agent_Verdicts",
+              "displayName": "Agent_Verdicts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "b225c88d-7810-4ddf-9708-7ed8fc68841e",
+      "name": "Save to Sheet: Site",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2128,
+        -1328
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "FUY8w7y42Z4APibm",
+          "name": "Google Service Account account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Recuperamos la data original del Super Nodo (usando $node)\nconst originalData = $(\"Geo-Validation & Map Engine\").first().json;\n\n// Extraemos PSU Summary\nreturn originalData.batchStats.psuSummary.map(psu => ({ json: psu }));"
+      },
+      "id": "ba61c6fb-13c2-4d2e-8feb-e9c4cdf46161",
+      "name": "Prepare PSU Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1824,
+        -1168
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1BL7ACqvv3gnCnKkXHHfuzTvR3Rs3xDaaqRCosJKMsn0/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1351531062,
+          "mode": "list",
+          "cachedResultName": "PSUs",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1BL7ACqvv3gnCnKkXHHfuzTvR3Rs3xDaaqRCosJKMsn0/edit#gid=1351531062"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {
+            "psu": "={{ $json.psu }}",
+            "status": "={{ $json.status }}",
+            "count": "={{ $json.count }}",
+            "missing": "={{ $json.missing }}",
+            "message": "={{ $json.message }}",
+            "map_image": "={{ $json.map_image }}"
+          },
+          "matchingColumns": [
+            "psu"
+          ],
+          "schema": [
+            {
+              "id": "psu",
+              "displayName": "psu",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "count",
+              "displayName": "count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "missing",
+              "displayName": "missing",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "map_image",
+              "displayName": "map_image",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "2ba90c8f-0401-4c0f-b221-76083c651117",
+      "name": "Save to Sheet: PSU",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2128,
+        -1168
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "FUY8w7y42Z4APibm",
+          "name": "Google Service Account account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// MULTI-AGENT VALIDATION ENGINE\n// Agent 1: PSU & Spatial | Agent 2: Data Consistency | Agent 3: Land Cover\n\nconst items = $input.all();\nconst processedSites = [];\nconst psuGroups = {};\nconst allErrors = []; // Para estadísticas globales\n\n// --- CONFIGURACIÓN ---\nconst MAPS_KEY = \"AIzaSyCEqOyUZoYIWypdZmdN_Wqv9grmoBOZHss\"; // ⚠️ REEMPLAZAR API KEY\n\n// --- HELPER: FORMAT DATE ---\nconst formatDate = (dateStr) => {\n    if(!dateStr) return \"N/A\";\n    return dateStr.replace('T', ' ').split('.')[0];\n};\n\nfor (const item of items) {\n    const data = item.json;\n    const recordErrors = [];\n    const agentsVerdict = {\n        psu: \"OK\",\n        data: \"OK\",\n        landcover: \"OK\"\n    };\n\n    // ==================================================================\n    // 🕵️ AGENTE 1: EXPERTO EN PSU (Espacial y Agrupación)\n    // ==================================================================\n    const min_lat = parseFloat(data.min_lat);\n    const max_lat = parseFloat(data.max_lat);\n    const min_lon = parseFloat(data.min_lon);\n    const max_lon = parseFloat(data.max_lon);\n    \n    // Parsear coordenadas actuales\n    let lat = 0, lon = 0;\n    if (data.geopoint) {\n        const parts = data.geopoint.split(' ');\n        lat = parseFloat(parts[0]);\n        lon = parseFloat(parts[1]);\n    }\n\n    // 1.1 Validación de Geocerca (Bounding Box)\n    let isOutOfBound = false;\n    if (!isNaN(min_lat)) {\n        if (lat < min_lat || lat > max_lat || lon < min_lon || lon > max_lon) {\n            isOutOfBound = true;\n            const msg = `[PSU] 📍 Sitio fuera de límites del PSU (${lat.toFixed(4)}, ${lon.toFixed(4)})`;\n            recordErrors.push(msg);\n            agentsVerdict.psu = \"FAIL\";\n        }\n    }\n\n    // 1.2 Agrupación para Mapa y Conteo (Lógica PSU Global)\n    const psu = data.psu_id || \"UNKNOWN\";\n    if (!psuGroups[psu]) {\n        psuGroups[psu] = { \n            sites: [], \n            bounds: !isNaN(min_lat) ? { min_lat, max_lat, min_lon, max_lon } : null \n        };\n    }\n    \n    // Solo agregamos al mapa si tiene coords válidas\n    if (lat !== 0 && lon !== 0) {\n        psuGroups[psu].sites.push({\n            lat: lat,\n            lon: lon,\n            label: psuGroups[psu].sites.length + 1, // 1, 2, 3...\n            valid: !isOutOfBound\n        });\n    }\n\n    // ==================================================================\n    // 🕵️ AGENTE 2: EXPERTO EN CONSISTENCIA DE DATOS (Hard Data)\n    // ==================================================================\n    \n    // 2.1 Formato ID Sitio (Ej: GTM0028-6-3C)\n    // Regex: 3 letras, 4 num, guion, num, guion, num+letra (flexible)\n    const idRegex = /^[A-Z]{3}\\d{4}[-_]\\d+[-_].+$/;\n    if (!idRegex.test(data.site_id)) {\n        recordErrors.push(`[DATA] 🆔 Formato ID inválido: ${data.site_id}`);\n        agentsVerdict.data = \"FAIL\";\n    }\n\n    // 2.2 Tiempos\n    if (data.duration_min < 5) {\n        recordErrors.push(`[DATA] ⏱️ Encuesta muy rápida (${data.duration_min} min)`);\n        agentsVerdict.data = \"FAIL\";\n    }\n\n    // 2.3 Lógica de Muestreo (Si sampled = true)\n    if (data.sampled) {\n        // QR Codes\n        if (!data.qr_top) recordErrors.push(\"[DATA] 🏷️ Falta QR Topsoil\");\n        if (data.depth_d2 > 0 && !data.qr_sub) recordErrors.push(\"[DATA] 🏷️ Falta QR Subsoil\");\n\n        // Profundidades\n        if (data.depth_d1 < 10) recordErrors.push(`[DATA] 📉 Profundidad D1 insuficiente (${data.depth_d1}cm)`);\n        if (data.depth_d2 > 0 && data.depth_d2 <= data.depth_d1) recordErrors.push(`[DATA] 📉 Lógica profundidad errónea (D2 ${data.depth_d2} <= D1 ${data.depth_d1})`);\n\n        // Fotos (Deben ser 5: 1 suelo + 4 paisaje)\n        const missingPhotos = [];\n        if (!data.has_soil_photo) missingPhotos.push(\"Suelo\");\n        if (!data.has_photo_north) missingPhotos.push(\"Norte\");\n        if (!data.has_photo_east) missingPhotos.push(\"Este\");\n        if (!data.has_photo_south) missingPhotos.push(\"Sur\");\n        if (!data.has_photo_west) missingPhotos.push(\"Oeste\");\n\n        if (missingPhotos.length > 0) {\n            recordErrors.push(`[DATA] 📷 Faltan fotos: ${missingPhotos.join(', ')}`);\n            agentsVerdict.data = \"FAIL\";\n        }\n    }\n\n    // ==================================================================\n    // 🕵️ AGENTE 3: EXPERTO EN LAND COVER (Clasificación)\n    // ==================================================================\n    \n    // 3.1 Suma de porcentajes\n    // Usamos 'landcover_total' que viene del array dominante, o 'total_percentage' global\n    const lcTotal = data.landcover_total || data.total_percentage || 0;\n    \n    if (lcTotal < 100) {\n        recordErrors.push(`[LC] 📉 Cobertura incompleta (${lcTotal}%). Debe ser >= 100%`);\n        agentsVerdict.landcover = \"FAIL\";\n    }\n\n    // 3.2 Clasificación vacía\n    if (!data.landcover_type && !data.landform) {\n         recordErrors.push(`[LC] ❓ Falta clasificación de paisaje/landform`);\n         agentsVerdict.landcover = \"FAIL\";\n    }\n\n    // --------------------------------------------------------\n    // Consolidation per Row\n    // --------------------------------------------------------\n    if (recordErrors.length > 0) {\n        allErrors.push(...recordErrors);\n        data.Validation_Status = \"INVALID\";\n        data.Errors = recordErrors.join(\" | \");\n        data.Agent_Verdicts = agentsVerdict; // Para colorear celdas en HTML\n    } else {\n        data.Validation_Status = \"VALID\";\n        data.Errors = \"\";\n        data.Agent_Verdicts = agentsVerdict;\n    }\n\n    processedSites.push(data);\n}\n\n// ==================================================================\n// GENERACIÓN DE MAPAS & STATUS PSU\n// ==================================================================\nconst psuActivity = [];\n\nfor (const [psuId, group] of Object.entries(psuGroups)) {\n    const count = group.sites.length;\n    const isComplete = count >= 4;\n    const missing = Math.max(0, 4 - count);\n    \n    let mapUrl = \"\";\n    if (group.sites.length > 0) {\n        // Markers\n        const markers = group.sites.map(s => \n            `markers=color:${s.valid ? 'green' : 'red'}%7Clabel:${s.label}%7C${s.lat},${s.lon}`\n        ).join('&');\n        \n        // Polygon Box\n        let path = \"\";\n        if (group.bounds) {\n            const b = group.bounds;\n            const color = \"0x0000ff20\"; // Azul transparente\n            const coords = [\n                `${b.min_lat},${b.min_lon}`,\n                `${b.max_lat},${b.min_lon}`,\n                `${b.max_lat},${b.max_lon}`,\n                `${b.min_lat},${b.max_lon}`,\n                `${b.min_lat},${b.min_lon}`\n            ].join('|');\n            path = `&path=color:0x0000ff|weight:2|fillcolor:${color}|${coords}`;\n        }\n\n        mapUrl = `https://maps.googleapis.com/maps/api/staticmap?size=600x300&maptype=hybrid&${markers}${path}&key=${MAPS_KEY}`;\n    }\n\n    psuActivity.push({\n        psu: psuId,\n        status: isComplete ? \"COMPLETO\" : \"PENDIENTE\",\n        count: count,\n        missing: missing,\n        message: isComplete ? \"✅ PSU Completado\" : `⚠️ Avance: ${count}/4`,\n        map_image: mapUrl\n    });\n}\n\n// OUTPUT FINAL PARA EL AGENTE DE REPORTE (LLM)\nreturn [{\n    json: {\n        batchStats: {\n            totalSites: processedSites.length,\n            totalErrors: allErrors.length,\n            psuSummary: psuActivity\n        },\n        detailedRecords: processedSites\n    }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1488,
+        -864
+      ],
+      "id": "b508d4bd-fb11-4180-ba6d-f2907c34e569",
+      "name": "Geo-Validation & Map Engine"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================================\n// CODE NODE 1: GENERATE PSU SECTION HTML\n// ============================================================\n// Input: Expects the output from \"Geo-Validation & Map Engine\"\n// Output: HTML string for the PSU section only\n\nconst inputData = $input.first().json;\nconst psuSummary = inputData.batchStats.psuSummary || [];\n\n// Helper: Generate status badge HTML\nconst getStatusBadge = (psu) => {\n  const isComplete = psu.status === 'COMPLETO';\n  const bgColor = isComplete ? '#d4edda' : '#fff3cd';\n  const textColor = isComplete ? '#155724' : '#856404';\n\n  return `<span style=\"background: ${bgColor}; color: ${textColor}; padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;\">\n    ${psu.status} (${psu.count}/4)\n  </span>`;\n};\n\n// Helper: Generate single PSU card\nconst generatePsuCard = (psu) => {\n  return `\n    <div style=\"margin-bottom: 25px; background: #f9f9f9; padding: 15px; border-radius: 6px; border: 1px solid #eee;\">\n      <table width=\"100%\">\n        <tr>\n          <td>\n            <strong style=\"font-size: 16px; color: #2c3e50;\">📍 PSU: ${psu.psu}</strong>\n          </td>\n          <td align=\"right\">\n            ${getStatusBadge(psu)}\n          </td>\n        </tr>\n      </table>\n\n      <!-- Map Image -->\n      <div style=\"margin-top: 10px; border: 1px solid #ddd; padding: 3px; background: #fff;\">\n        <img src=\"${psu.map_image}\" style=\"width: 100%; height: auto; display: block;\" alt=\"Mapa PSU ${psu.psu}\">\n      </div>\n\n      <!-- Error/Warning Message -->\n      ${psu.message && (psu.message.includes('⚠️') || psu.message.includes('❌'))\n        ? `<div style=\"margin-top: 5px; color: #c0392b; font-size: 12px; font-weight: bold;\">${psu.message}</div>`\n        : ''}\n    </div>`;\n};\n\n// Generate all PSU cards\nconst psuCardsHtml = psuSummary.map(generatePsuCard).join('\\n');\n\n// Complete PSU section with header\nconst psuSectionHtml = `\n  <div style=\"padding: 20px;\">\n    <h3 style=\"margin-top: 0; color: #34495e; border-bottom: 2px solid #eee; padding-bottom: 10px;\">\n      🗺️ Estado del Territorio\n    </h3>\n    ${psuCardsHtml}\n  </div>`;\n\n// Return output\nreturn [{\n  json: {\n    psuSectionHtml: psuSectionHtml,\n    // Pass through original data for next nodes\n    batchStats: inputData.batchStats,\n    detailedRecords: inputData.detailedRecords\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1696,
+        -736
+      ],
+      "id": "bb59b08a-d5a8-4c01-8f0b-18a5f3cd64d0",
+      "name": "Generate PSU Section HTML"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================================\n// CODE NODE 2: GENERATE SITES SECTION HTML (WITH SUBSAMPLE DATA)\n// ============================================================\n// Input: Expects output from previous node with detailedRecords\n// Output: HTML string for the Sites audit table\n//\n// ENHANCEMENTS:\n// - Displays subsample count (0-4) in Samples column\n// - Shows which subsamples were taken (R0, R1, R2, R3)\n// - Validates subsample logic against QR codes\n\nconst inputData = $input.first().json;\nconst detailedRecords = inputData.detailedRecords || [];\n\n// Helper: Generate QR status icons\nconst getQrStatus = (site) => {\n  const qrTopIcon = site.qr_top\n    ? '<span style=\"color: #27ae60;\">✔ Top</span>'\n    : '<span style=\"color: #c0392b; font-weight: bold;\">❌ Top</span>';\n\n  let qrSubIcon = '';\n  // Show sub QR status only if any d2 subsamples were taken\n  if (site.subsamples_d2_taken > 0) {\n    qrSubIcon = site.qr_sub\n      ? '<span style=\"color: #27ae60;\">✔ Sub</span>'\n      : '<span style=\"color: #c0392b; font-weight: bold;\">❌ Sub</span>';\n  }\n\n  return `<div style=\"font-size: 11px;\">${qrTopIcon}<br>${qrSubIcon}</div>`;\n};\n\n// Helper: Generate subsample status display\nconst getSubsampleDisplay = (site) => {\n  const d1_count = site.subsamples_d1_taken || 0;\n  const d2_count = site.subsamples_d2_taken || 0;\n\n  const d1_color = d1_count === 4 ? '#27ae60' : d1_count >= 2 ? '#f39c12' : '#c0392b';\n  const d2_color = d2_count === 4 ? '#27ae60' : d2_count >= 2 ? '#f39c12' : '#c0392b';\n\n  // Build detailed subsample indicators by point\n  const indicators = [];\n  if (site.r0_status) {\n    const r0 = site.r0_status;\n    indicators.push(`R0: ${r0.d1_taken ? '✔' : '✗'}/${r0.d2_taken ? '✔' : '✗'}`);\n  }\n  if (site.p1_status) {\n    const p1 = site.p1_status;\n    indicators.push(`P1: ${p1.d1_taken ? '✔' : '✗'}/${p1.d2_taken ? '✔' : '✗'}`);\n  }\n  if (site.p2_status) {\n    const p2 = site.p2_status;\n    indicators.push(`P2: ${p2.d1_taken ? '✔' : '✗'}/${p2.d2_taken ? '✔' : '✗'}`);\n  }\n  if (site.p3_status) {\n    const p3 = site.p3_status;\n    indicators.push(`P3: ${p3.d1_taken ? '✔' : '✗'}/${p3.d2_taken ? '✔' : '✗'}`);\n  }\n\n  const detailsHtml = indicators.length > 0\n    ? `<div style=\"font-size: 9px; color: #7f8c8d; margin-top: 2px;\">${indicators.join(' ')}</div>`\n    : '';\n\n  return `\n    <div style=\"font-size: 10px; margin-top: 3px;\">\n      <span style=\"color: ${d1_color}; font-weight: bold;\">D1: ${d1_count}/4</span>\n      <span style=\"color: ${d2_color}; font-weight: bold; margin-left: 8px;\">D2: ${d2_count}/4</span>\n      ${detailsHtml}\n    </div>`;\n};\n\n// Helper: Generate land cover cell\nconst getLandCoverCell = (site) => {\n  // Calculate total from landcover components\n  const landcoverArr = site.landcover_description || [];\n  const componentTotal = landcoverArr.reduce((sum, c) => sum + (c.percentage || 0), 0);\n  const percentage = componentTotal || site.total_percentage || 0;\n  const barColor = percentage >= 100 ? '#27ae60' : '#f39c12';\n\n  const classificationTag = site.landcover_type\n    ? `<div style=\"font-weight: bold; font-size: 11px; margin-bottom: 3px;\">${site.landcover_type}</div>`\n    : '<span style=\"background: #fff3cd; color: #856404; padding: 2px 5px; border-radius: 3px; font-size: 10px; font-weight: bold;\">⚠️ Sin Clasificar</span>';\n\n  return `\n    ${classificationTag}\n    <div style=\"background: #ecf0f1; height: 6px; width: 100%; border-radius: 3px; overflow: hidden; margin-top: 3px;\">\n      <div style=\"width: ${percentage}%; background: ${barColor}; height: 100%;\"></div>\n    </div>\n    <span style=\"font-size: 10px; color: #95a5a6;\">Total: ${percentage}%</span>`;\n};\n\n// Helper: Generate diagnosis cell\nconst getDiagnosisCell = (site) => {\n  let html = '';\n\n  // Check if qr_sub exists when no d2 subsamples were taken\n  if (site.subsamples_d2_taken === 0 && site.qr_sub && site.qr_sub.trim() !== '') {\n    html += `\n      <div style=\"background: #fdecea; border-left: 3px solid #c0392b; padding: 5px; margin-bottom: 5px;\">\n        <strong style=\"color: #c0392b; font-size: 11px;\">🚫 Lógica Inválida</strong>\n        <div style=\"font-size: 10px; color: #555;\">QR Sub registrado sin submuestras D2.</div>\n      </div>`;\n  }\n\n  // NEW: Subsample information display\n  if (site.subsamples_d1_taken !== undefined && site.subsamples_d2_taken !== undefined) {\n    // Info: Fewer than 4 d1 or d2 subsamples\n    if (site.subsamples_d1_taken < 4 || site.subsamples_d2_taken < 4) {\n      const d1_missing = 4 - site.subsamples_d1_taken;\n      const d2_missing = 4 - site.subsamples_d2_taken;\n      html += `\n        <div style=\"background: #e8f4fd; border-left: 3px solid #3498db; padding: 5px; margin-bottom: 5px;\">\n          <strong style=\"color: #2874a6; font-size: 11px;\">ℹ️ Submuestras Parciales</strong>\n          <div style=\"font-size: 10px; color: #555;\">D1: ${site.subsamples_d1_taken}/4 (${d1_missing} faltantes) | D2: ${site.subsamples_d2_taken}/4 (${d2_missing} faltantes)</div>\n        </div>`;\n    }\n  }\n\n  // General errors\n  if (site.Errors) {\n    html += `<div style=\"color: #c0392b; font-size: 11px; font-weight: bold; margin-bottom: 3px;\">🛑 ${site.Errors}</div>`;\n  }\n\n  // OK status\n  // Note: Partial subsamples (< 4) is NOT an error, just flagged info\n  const hasQrError = site.qr_sub && site.qr_sub.trim() !== '';\n\n  if (!site.Errors && !hasQrError) {\n    html += '<span style=\"background: #d4edda; color: #155724; padding: 3px 8px; border-radius: 10px; font-size: 10px; font-weight: bold;\">OK</span>';\n  }\n\n  // Comments\n  if (site.comments) {\n    html += `<div style=\"font-style: italic; color: #7f8c8d; font-size: 10px; margin-top: 4px;\">\"${site.comments}\"</div>`;\n  }\n\n  return html;\n};\n\n// Helper: Generate single site row\nconst generateSiteRow = (site) => {\n  return `\n    <tr style=\"border-bottom: 1px solid #eee;\">\n      <!-- Column 1: ID / Surveyor -->\n      <td valign=\"top\">\n        <strong style=\"color: #2c3e50;\">${site.site_id}</strong><br>\n        <span style=\"color: #7f8c8d; font-size: 11px;\">${site.surveyor}</span><br>\n        <span style=\"color: #95a5a6; font-size: 10px;\">${site.today || 'N/A'}</span>\n      </td>\n\n      <!-- Column 2: Samples (ENHANCED with subsample data) -->\n      <td valign=\"top\">\n        ${getSubsampleDisplay(site)}\n      </td>\n\n      <!-- Column 3: QR Codes -->\n      <td valign=\"top\">\n        ${getQrStatus(site)}\n      </td>\n\n      <!-- Column 4: Land Cover -->\n      <td valign=\"top\" width=\"25%\">\n        ${getLandCoverCell(site)}\n      </td>\n\n      <!-- Column 5: Diagnosis (ENHANCED with subsample validation) -->\n      <td valign=\"top\">\n        ${getDiagnosisCell(site)}\n      </td>\n    </tr>`;\n};\n\n// Generate all site rows\nconst siteRowsHtml = detailedRecords.map(generateSiteRow).join('\\n');\n\n// Complete sites section with header and table\nconst sitesSectionHtml = `\n  <div style=\"padding: 0 20px 20px 20px;\">\n    <h3 style=\"margin-top: 0; color: #34495e; border-bottom: 2px solid #eee; padding-bottom: 10px;\">\n      🔬 Auditoría Detallada\n    </h3>\n\n    <table width=\"100%\" cellpadding=\"8\" cellspacing=\"0\" style=\"border-collapse: collapse; font-size: 13px;\">\n      <thead>\n        <tr style=\"background: #ecf0f1; color: #7f8c8d;\">\n          <th align=\"left\" style=\"border-bottom: 2px solid #bdc3c7;\">ID / Encuestador</th>\n          <th align=\"left\" style=\"border-bottom: 2px solid #bdc3c7;\">Muestras</th>\n          <th align=\"left\" style=\"border-bottom: 2px solid #bdc3c7;\">QR</th>\n          <th align=\"left\" style=\"border-bottom: 2px solid #bdc3c7;\">Cobertura</th>\n          <th align=\"left\" style=\"border-bottom: 2px solid #bdc3c7;\">Diagnóstico</th>\n        </tr>\n      </thead>\n      <tbody>\n        ${siteRowsHtml}\n      </tbody>\n    </table>\n  </div>`;\n\n// Return output\nreturn [{\n  json: {\n    psuSectionHtml: inputData.psuSectionHtml, // Pass through from previous node\n    sitesSectionHtml: sitesSectionHtml,\n    batchStats: inputData.batchStats,\n    detailedRecords: inputData.detailedRecords // Pass through for AI analysis\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1904,
+        -736
+      ],
+      "id": "7b91e81f-e55b-4ed7-9577-0d11b8948877",
+      "name": "Generate Sites Section HTML"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Analiza el siguiente lote de datos y genera recomendaciones para el supervisor.\n\nESTADÍSTICAS GENERALES:\n{{ JSON.stringify($json.batchStats, null, 2) }}\n\nDATOS DETALLADOS DE SITIOS:\n{{ JSON.stringify($json.detailedRecords, null, 2) }}\n\nINSTRUCCIONES ESPECIALES:\n1. Identifica patrones: ¿Hay un encuestador específico con múltiples errores?\n2. Detecta inconsistencias críticas que afecten validez de muestras\n3. Evalúa tiempos: surveys <1 hora o >8 horas son sospechosos\n4. Verifica completitud de PSUs: ¿faltan sitios para completar el objetivo de 4?\n5. Revisa comentarios del encuestador: ¿hay problemas de acceso o seguridad?\n6. Analiza submuestras: ¿Hay sitios con D1 o D2 incompletos (< 4 submuestras)? Esto es válido metodológicamente pero requiere documentación\n7. Valida cobertura del suelo: ¿La suma de los componentes de land cover alcanza 100%?\n\nGenera el array JSON de recomendaciones ahora.\n",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "Eres el Supervisor Técnico Automatizado del Proyecto SoilFER.  Tu rol es analizar datos de campo diarios y generar recomendaciones ACCIONABLES para el supervisor humano.  CONTEXTO DEL PROYECTO: - Proyecto: SoilFER Guatemala (muestreo de suelos agrícolas) - Objetivo: 4 sitios por PSU (Primary Sampling Unit) - Cada sitio requiere: muestras de suelo (D1 topsoil + D2 subsoil), 4 submuestras (R0, P1, P2, P3), etiquetas QR, 5 fotos, clasificación de cobertura - Encuestadores trabajan en campo remoto con supervisión limitada  TU TAREA: 1. Analizar los datos JSON de sitios validados 2. Identificar PRIORIDADES CRÍTICAS que requieren acción inmediata 3. Generar recomendaciones específicas con nombres de encuestadores, IDs de sitio, y acciones concretas 4. Ordenar por urgencia: CRÍTICO > IMPORTANTE > MENOR  REGLAS DE ORO: - Sé ESPECÍFICO: menciona IDs de sitio, nombres de encuestadores, números exactos - Sé ACCIONABLE: cada recomendación debe tener una acción clara (contactar, revisar, validar) - Sé CONCISO: máximo 8 bullets, enfócate en lo MÁS IMPORTANTE - Usa emojis para urgencia: 🚨 (crítico), ⚠️ (importante), 💡 (mejora) - Si TODO está OK, da feedback positivo y sugiere siguiente acción  FORMATO DE SALIDA: Devuelve ÚNICAMENTE un array JSON con este formato:  [   {     \"priority\": \"CRITICAL\",     \"emoji\": \"🚨\",     \"action\": \"Contactar a [nombre] urgente\",     \"details\": \"Sitio [ID] tiene inconsistencia lógica: QR subsuelo sin submuestras D2\"   },   {     \"priority\": \"IMPORTANT\",     \"emoji\": \"⚠️\",     \"action\": \"Revisar clasificación\",     \"details\": \"3 sitios sin tipo de cobertura (encuestador: [nombre])\"   } ]  NO agregues explicaciones fuera del JSON. Solo el array JSON."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "ba5d89dc-0bab-4a18-b6cd-78b19e878ab0",
+      "name": "AI Supervisor Analysis",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        2272,
+        -736
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "084299a3-321d-4518-a381-9b81db289672",
+      "name": "Merge both",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1696,
+        -464
+      ],
+      "notes": "Input 1: Kobo (5 días)\nInput 2: Sheet (Existentes)\nMode: Remove Key Matches"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================================\n// CODE NODE 3: GENERATE LAND COVER SECTION HTML\n// ============================================================\n// Input: Expects output from previous node with detailedRecords\n// Output: HTML string for the Land Cover analysis section\n//\n// PURPOSE:\n// - Summarize land cover components (1-4 per site)\n// - Validate site-level classification\n// - Highlight unclassified or inconsistent sites\n\nconst inputData = $input.first().json;\nconst detailedRecords = inputData.detailedRecords || [];\n\n// Helper: Parse land cover array and extract key information\nconst parseLandCoverComponents = (site) => {\n  const landcoverArr = site.landcover_description || [];\n\n  if (!Array.isArray(landcoverArr) || landcoverArr.length === 0) {\n    return {\n      components: [],\n      totalCoverage: 0,\n      hasData: false\n    };\n  }\n\n  const components = landcoverArr.map(component => {\n    // Use normalized short field names from Process Kobo node\n    const landcover = component.landcover || '';\n    const percentage = component.percentage || 0;\n    const classification = component.classification || '';\n\n    // Extract vegetation details (if vegetated)\n    let details = '';\n    if (landcover === 'vegetated') {\n      const specificCrop = component.basic_grains || component.natural_pastures || '';\n\n      details = [\n        component.artificiality,\n        component.veg_type,\n        component.category,\n        specificCrop,\n        component.season,\n        component.season_type,\n        component.frequency,\n        component.water_supply\n      ].filter(Boolean).join(' • ');\n    }\n\n    // Extract non-vegetated details\n    if (landcover === 'non-vegetated') {\n      details = [\n        component.non_veg_area,\n        component.off_season_type\n      ].filter(Boolean).join(' • ');\n    }\n\n    return {\n      landcover,\n      percentage,\n      classification,\n      details,\n      recommendation: component.recommendation || ''\n    };\n  });\n\n  // Calculate total coverage\n  const totalCoverage = components.reduce((sum, c) => sum + c.percentage, 0);\n\n  return {\n    components,\n    totalCoverage,\n    hasData: components.length > 0\n  };\n};\n\n// Helper: Validate site classification\nconst validateSiteClassification = (site) => {\n  const landcoverData = parseLandCoverComponents(site);\n\n  // Check if site has a classification\n  const hasClassification = !!(site.landcover_type && site.landcover_type.trim() !== '');\n\n  // Check if components have consistent classifications\n  const componentClassifications = landcoverData.components\n    .map(c => c.classification)\n    .filter(Boolean);\n\n  const uniqueClassifications = [...new Set(componentClassifications)];\n\n  // Validation results\n  return {\n    hasClassification,\n    siteClassification: site.landcover_type || 'Not Classified',\n    componentClassifications: uniqueClassifications,\n    isConsistent: uniqueClassifications.length <= 1,\n    componentCount: landcoverData.components.length,\n    totalCoverage: landcoverData.totalCoverage,\n    hasData: landcoverData.hasData\n  };\n};\n\n// Helper: Generate land cover badge\nconst getLandCoverBadge = (classification) => {\n  const badges = {\n    'open_forest': { color: '#27ae60', icon: '🌲', label: 'Bosque Abierto' },\n    'closed_forest': { color: '#16a085', icon: '🌳', label: 'Bosque Cerrado' },\n    'grassland': { color: '#7dcea0', icon: '🌿', label: 'Pastizal' },\n    'wetland': { color: '#3498db', icon: '💧', label: 'Humedal' },\n    'cropland': { color: '#f39c12', icon: '🌾', label: 'Tierra de Cultivo' },\n    'orchard': { color: '#e67e22', icon: '🍎', label: 'Huerto' },\n    'urban': { color: '#e74c3c', icon: '🏘️', label: 'Áreas Urbanas' },\n    'bare_soil': { color: '#95a5a6', icon: '⬜', label: 'Suelo Desnudo' },\n    'savanna': { color: '#d4ac0d', icon: '🌾', label: 'Sabana' },\n    'other': { color: '#9b59b6', icon: '❓', label: 'Otro' }\n  };\n\n  const badge = badges[classification] || { color: '#95a5a6', icon: '❓', label: classification };\n\n  return `<span style=\"background: ${badge.color}; color: white; padding: 2px 8px; border-radius: 10px; font-size: 10px; font-weight: bold;\">\n    ${badge.icon} ${badge.label}\n  </span>`;\n};\n\n// Helper: Generate component row\nconst generateComponentRow = (component, index) => {\n  const barColor = component.percentage >= 50 ? '#27ae60' : '#f39c12';\n\n  return `\n    <div style=\"margin-bottom: 8px; padding: 8px; background: ${index % 2 === 0 ? '#f9f9f9' : '#ffffff'}; border-radius: 3px;\">\n      <div style=\"display: flex; align-items: center; margin-bottom: 4px;\">\n        <span style=\"font-weight: bold; font-size: 11px; color: #2c3e50; flex: 1;\">\n          ${component.landcover === 'vegetated' ? '🌱' : '⬜'} ${component.landcover}\n        </span>\n        <span style=\"font-weight: bold; font-size: 12px; color: ${barColor};\">\n          ${component.percentage}%\n        </span>\n      </div>\n\n      ${component.details ? `\n        <div style=\"font-size: 10px; color: #7f8c8d; margin-bottom: 4px;\">\n          ${component.details}\n        </div>\n      ` : ''}\n\n      ${component.classification ? `\n        <div style=\"margin-top: 4px;\">\n          ${getLandCoverBadge(component.classification)}\n        </div>\n      ` : ''}\n\n      <div style=\"background: #ecf0f1; height: 4px; width: 100%; border-radius: 2px; overflow: hidden; margin-top: 4px;\">\n        <div style=\"width: ${component.percentage}%; background: ${barColor}; height: 100%;\"></div>\n      </div>\n    </div>`;\n};\n\n// Helper: Generate site land cover card\nconst generateLandCoverCard = (site) => {\n  const landcoverData = parseLandCoverComponents(site);\n  const validation = validateSiteClassification(site);\n\n  // Determine card border color based on validation\n  let borderColor = '#27ae60'; // Green = OK\n  if (!validation.hasData) {\n    borderColor = '#c0392b'; // Red = No data\n  } else if (!validation.hasClassification) {\n    borderColor = '#e67e22'; // Orange = Not classified\n  } else if (!validation.isConsistent) {\n    borderColor = '#f39c12'; // Yellow = Inconsistent\n  }\n\n  // Header with site info\n  const header = `\n    <div style=\"display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 2px solid ${borderColor};\">\n      <div>\n        <strong style=\"color: #2c3e50; font-size: 13px;\">${site.site_id}</strong>\n        <div style=\"font-size: 10px; color: #7f8c8d; margin-top: 2px;\">\n          ${site.surveyor} • ${site.today || 'N/A'}\n        </div>\n      </div>\n      <div style=\"text-align: right;\">\n        ${validation.hasClassification ? getLandCoverBadge(validation.siteClassification) :\n          '<span style=\"background: #e67e22; color: white; padding: 2px 8px; border-radius: 10px; font-size: 10px; font-weight: bold;\">⚠️ Not Classified</span>'}\n      </div>\n    </div>`;\n\n  // Components section\n  const componentsHtml = landcoverData.hasData\n    ? landcoverData.components.map((c, i) => generateComponentRow(c, i)).join('')\n    : '<div style=\"text-align: center; color: #95a5a6; font-size: 11px; padding: 20px;\">No land cover data available</div>';\n\n  // Total coverage bar\n  const totalBar = landcoverData.hasData ? `\n    <div style=\"margin-top: 12px; padding-top: 8px; border-top: 1px solid #ecf0f1;\">\n      <div style=\"display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;\">\n        <span style=\"font-size: 11px; color: #7f8c8d;\">Total Coverage</span>\n        <span style=\"font-weight: bold; font-size: 12px; color: ${validation.totalCoverage >= 100 ? '#27ae60' : '#e74c3c'};\">\n          ${validation.totalCoverage}%\n        </span>\n      </div>\n      <div style=\"background: #ecf0f1; height: 6px; width: 100%; border-radius: 3px; overflow: hidden;\">\n        <div style=\"width: ${Math.min(validation.totalCoverage, 100)}%; background: ${validation.totalCoverage >= 100 ? '#27ae60' : '#e74c3c'}; height: 100%;\"></div>\n      </div>\n      ${validation.totalCoverage < 100 ?\n        `<div style=\"font-size: 9px; color: #e74c3c; margin-top: 4px;\">⚠️ Coverage incomplete (${100 - validation.totalCoverage}% missing)</div>` :\n        ''}\n    </div>` : '';\n\n  // Validation messages\n  let validationHtml = '';\n  if (!validation.hasData) {\n    validationHtml = `\n      <div style=\"background: #fdecea; border-left: 3px solid #c0392b; padding: 6px; margin-top: 8px; border-radius: 3px;\">\n        <strong style=\"color: #c0392b; font-size: 10px;\">🚫 No Land Cover Data</strong>\n      </div>`;\n  } else if (!validation.hasClassification) {\n    validationHtml = `\n      <div style=\"background: #fff3cd; border-left: 3px solid #e67e22; padding: 6px; margin-top: 8px; border-radius: 3px;\">\n        <strong style=\"color: #856404; font-size: 10px;\">⚠️ Site Not Classified</strong>\n        <div style=\"font-size: 9px; color: #555; margin-top: 2px;\">\n          Components: ${validation.componentClassifications.join(', ') || 'none'}\n        </div>\n      </div>`;\n  } else if (!validation.isConsistent) {\n    validationHtml = `\n      <div style=\"background: #fff3cd; border-left: 3px solid #f39c12; padding: 6px; margin-top: 8px; border-radius: 3px;\">\n        <strong style=\"color: #856404; font-size: 10px;\">⚠️ Inconsistent Classification</strong>\n        <div style=\"font-size: 9px; color: #555; margin-top: 2px;\">\n          Site: ${validation.siteClassification} vs Components: ${validation.componentClassifications.join(', ')}\n        </div>\n      </div>`;\n  }\n\n  return `\n    <div style=\"background: white; border: 2px solid ${borderColor}; border-radius: 8px; padding: 12px; margin-bottom: 15px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);\">\n      ${header}\n      ${componentsHtml}\n      ${totalBar}\n      ${validationHtml}\n    </div>`;\n};\n\n// Generate summary statistics\nconst generateSummaryStats = () => {\n  let totalSites = 0;\n  let classifiedSites = 0;\n  let unclassifiedSites = 0;\n  let noDataSites = 0;\n  let inconsistentSites = 0;\n  let incompleteCoverage = 0;\n\n  const classificationCounts = {};\n\n  for (const site of detailedRecords) {\n    totalSites++;\n    const validation = validateSiteClassification(site);\n\n    if (!validation.hasData) {\n      noDataSites++;\n    } else if (!validation.hasClassification) {\n      unclassifiedSites++;\n    } else {\n      classifiedSites++;\n      const cls = validation.siteClassification;\n      classificationCounts[cls] = (classificationCounts[cls] || 0) + 1;\n    }\n\n    if (!validation.isConsistent && validation.hasData) {\n      inconsistentSites++;\n    }\n\n    if (validation.hasData && validation.totalCoverage < 100) {\n      incompleteCoverage++;\n    }\n  }\n\n  // Generate classification distribution\n  const classificationBadges = Object.entries(classificationCounts)\n    .sort((a, b) => b[1] - a[1])\n    .map(([cls, count]) => `\n      <div style=\"display: inline-block; margin: 4px;\">\n        ${getLandCoverBadge(cls)}\n        <span style=\"font-size: 11px; color: #7f8c8d; margin-left: 4px;\">${count}</span>\n      </div>\n    `).join('');\n\n  return `\n    <div style=\"background: #f8f9fa; border-radius: 8px; padding: 15px; margin-bottom: 20px;\">\n      <h4 style=\"margin: 0 0 12px 0; color: #2c3e50; font-size: 14px;\">📊 Land Cover Summary</h4>\n\n      <div style=\"display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px;\">\n        <div style=\"background: white; padding: 10px; border-radius: 5px; text-align: center;\">\n          <div style=\"font-size: 24px; font-weight: bold; color: #3498db;\">${totalSites}</div>\n          <div style=\"font-size: 10px; color: #7f8c8d;\">Total Sites</div>\n        </div>\n\n        <div style=\"background: white; padding: 10px; border-radius: 5px; text-align: center;\">\n          <div style=\"font-size: 24px; font-weight: bold; color: #27ae60;\">${classifiedSites}</div>\n          <div style=\"font-size: 10px; color: #7f8c8d;\">Classified</div>\n        </div>\n\n        <div style=\"background: white; padding: 10px; border-radius: 5px; text-align: center;\">\n          <div style=\"font-size: 24px; font-weight: bold; color: #e67e22;\">${unclassifiedSites}</div>\n          <div style=\"font-size: 10px; color: #7f8c8d;\">Unclassified</div>\n        </div>\n\n        <div style=\"background: white; padding: 10px; border-radius: 5px; text-align: center;\">\n          <div style=\"font-size: 24px; font-weight: bold; color: #c0392b;\">${noDataSites}</div>\n          <div style=\"font-size: 10px; color: #7f8c8d;\">No Data</div>\n        </div>\n      </div>\n\n      ${inconsistentSites > 0 ? `\n        <div style=\"background: #fff3cd; padding: 8px; border-radius: 5px; margin-bottom: 8px;\">\n          <span style=\"color: #856404; font-size: 11px; font-weight: bold;\">⚠️ ${inconsistentSites} sites with inconsistent classifications</span>\n        </div>\n      ` : ''}\n\n      ${incompleteCoverage > 0 ? `\n        <div style=\"background: #fdecea; padding: 8px; border-radius: 5px; margin-bottom: 8px;\">\n          <span style=\"color: #c0392b; font-size: 11px; font-weight: bold;\">🚫 ${incompleteCoverage} sites with incomplete coverage (<100%)</span>\n        </div>\n      ` : ''}\n\n      ${classificationBadges ? `\n        <div style=\"margin-top: 12px; padding-top: 12px; border-top: 1px solid #dee2e6;\">\n          <div style=\"font-size: 11px; color: #7f8c8d; margin-bottom: 6px;\">Classification Distribution:</div>\n          ${classificationBadges}\n        </div>\n      ` : ''}\n    </div>`;\n};\n\n// Generate all site cards\nconst siteCardsHtml = detailedRecords.map(generateLandCoverCard).join('\\n');\n\n// Complete land cover section\nconst landCoverSectionHtml = `\n  <div style=\"padding: 0 20px 20px 20px;\">\n    <h3 style=\"margin-top: 0; color: #34495e; border-bottom: 2px solid #eee; padding-bottom: 10px;\">\n      🌍 Land Cover Analysis\n    </h3>\n\n    ${generateSummaryStats()}\n\n    <div style=\"display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 15px;\">\n      ${siteCardsHtml}\n    </div>\n  </div>`;\n\n// Return output\nreturn [{\n  json: {\n    psuSectionHtml: inputData.psuSectionHtml, // Pass through\n    sitesSectionHtml: inputData.sitesSectionHtml, // Pass through\n    landCoverSectionHtml: landCoverSectionHtml, // NEW\n    batchStats: inputData.batchStats,\n    detailedRecords: inputData.detailedRecords // Pass through for AI analysis\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2080,
+        -736
+      ],
+      "id": "b296192e-74fc-4734-8290-dcd7493a7a2f",
+      "name": "Generate Landcover Section HTML"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================================\n// PREPARE LANDCOVER DATA FOR GOOGLE SHEETS (WIDE FORMAT)\n// ============================================================\n// Purpose: Convert landcover_description arrays into wide format\n// with one row per site and up to 4 component columns\n//\n// Input: detailedRecords from Geo-Validation & Map Engine\n// Output: Array of site records with flattened landcover components\n\nconst allData = $(\"Geo-Validation & Map Engine\").first().json;\nconst detailedRecords = allData.detailedRecords || [];\n\nconst landcoverRows = [];\n\nfor (const site of detailedRecords) {\n  const landcoverArr = site.landcover_description || [];\n  \n  // Initialize row with site UUID\n  const row = {\n    uuid: site.uuid\n  };\n\n  // Process up to 4 land cover components\n  for (let i = 0; i < 4; i++) {\n    const component = landcoverArr[i];\n    const suffix = `_c${i + 1}`; // _c1, _c2, _c3, _c4\n\n    if (component) {\n      // Component exists - populate all fields\n      row[`landcover${suffix}`] = component.landcover || '';\n      row[`percentage${suffix}`] = component.percentage || 0;\n      row[`total${suffix}`] = component.total || 0;\n      row[`classification${suffix}`] = component.classification || '';\n      row[`artificiality${suffix}`] = component.artificiality || '';\n      row[`veg_type${suffix}`] = component.veg_type || '';\n      row[`category${suffix}`] = component.category || '';\n      row[`basic_grains${suffix}`] = component.basic_grains || '';\n      row[`natural_pastures${suffix}`] = component.natural_pastures || '';\n      row[`season${suffix}`] = component.season || '';\n      row[`season_type${suffix}`] = component.season_type || '';\n      row[`frequency${suffix}`] = component.frequency || '';\n      row[`water_supply${suffix}`] = component.water_supply || '';\n      row[`non_veg_area${suffix}`] = component.non_veg_area || '';\n      row[`off_season_type${suffix}`] = component.off_season_type || '';\n      row[`recommendation${suffix}`] = component.recommendation || '';\n    } else {\n      // Component doesn't exist - fill with empty values\n      row[`landcover${suffix}`] = '';\n      row[`percentage${suffix}`] = 0;\n      row[`total${suffix}`] = 0;\n      row[`classification${suffix}`] = '';\n      row[`artificiality${suffix}`] = '';\n      row[`veg_type${suffix}`] = '';\n      row[`category${suffix}`] = '';\n      row[`basic_grains${suffix}`] = '';\n      row[`natural_pastures${suffix}`] = '';\n      row[`season${suffix}`] = '';\n      row[`season_type${suffix}`] = '';\n      row[`frequency${suffix}`] = '';\n      row[`water_supply${suffix}`] = '';\n      row[`non_veg_area${suffix}`] = '';\n      row[`off_season_type${suffix}`] = '';\n      row[`recommendation${suffix}`] = '';\n    }\n  }\n\n  landcoverRows.push(row);\n}\n\n// Return as n8n items\nreturn landcoverRows.map(row => ({ json: row }));\n"
+      },
+      "id": "aa1bc977-42a6-41a4-b882-fbc5519a11dc",
+      "name": "Prepare LandCover Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1824,
+        -976
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1BL7ACqvv3gnCnKkXHHfuzTvR3Rs3xDaaqRCosJKMsn0/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1096656530,
+          "mode": "list",
+          "cachedResultName": "LandCover",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1BL7ACqvv3gnCnKkXHHfuzTvR3Rs3xDaaqRCosJKMsn0/edit#gid=1096656530"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "uuid"
+          ],
+          "schema": [
+            {
+              "id": "uuid",
+              "displayName": "uuid",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "landcover_c1",
+              "displayName": "landcover_c1",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "percentage_c1",
+              "displayName": "percentage_c1",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total_c1",
+              "displayName": "total_c1",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "classification_c1",
+              "displayName": "classification_c1",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "artificiality_c1",
+              "displayName": "artificiality_c1",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "veg_type_c1",
+              "displayName": "veg_type_c1",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category_c1",
+              "displayName": "category_c1",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "basic_grains_c1",
+              "displayName": "basic_grains_c1",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "natural_pastures_c1",
+              "displayName": "natural_pastures_c1",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "season_c1",
+              "displayName": "season_c1",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "season_type_c1",
+              "displayName": "season_type_c1",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "frequency_c1",
+              "displayName": "frequency_c1",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "water_supply_c1",
+              "displayName": "water_supply_c1",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "non_veg_area_c1",
+              "displayName": "non_veg_area_c1",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "off_season_type_c1",
+              "displayName": "off_season_type_c1",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "recommendation_c1",
+              "displayName": "recommendation_c1",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "landcover_c2",
+              "displayName": "landcover_c2",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "percentage_c2",
+              "displayName": "percentage_c2",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total_c2",
+              "displayName": "total_c2",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "classification_c2",
+              "displayName": "classification_c2",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "artificiality_c2",
+              "displayName": "artificiality_c2",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "veg_type_c2",
+              "displayName": "veg_type_c2",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category_c2",
+              "displayName": "category_c2",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "basic_grains_c2",
+              "displayName": "basic_grains_c2",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "natural_pastures_c2",
+              "displayName": "natural_pastures_c2",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "season_c2",
+              "displayName": "season_c2",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "season_type_c2",
+              "displayName": "season_type_c2",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "frequency_c2",
+              "displayName": "frequency_c2",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "water_supply_c2",
+              "displayName": "water_supply_c2",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "non_veg_area_c2",
+              "displayName": "non_veg_area_c2",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "off_season_type_c2",
+              "displayName": "off_season_type_c2",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "recommendation_c2",
+              "displayName": "recommendation_c2",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "landcover_c3",
+              "displayName": "landcover_c3",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "percentage_c3",
+              "displayName": "percentage_c3",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total_c3",
+              "displayName": "total_c3",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "classification_c3",
+              "displayName": "classification_c3",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "artificiality_c3",
+              "displayName": "artificiality_c3",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "veg_type_c3",
+              "displayName": "veg_type_c3",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category_c3",
+              "displayName": "category_c3",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "basic_grains_c3",
+              "displayName": "basic_grains_c3",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "natural_pastures_c3",
+              "displayName": "natural_pastures_c3",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "season_c3",
+              "displayName": "season_c3",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "season_type_c3",
+              "displayName": "season_type_c3",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "frequency_c3",
+              "displayName": "frequency_c3",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "water_supply_c3",
+              "displayName": "water_supply_c3",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "non_veg_area_c3",
+              "displayName": "non_veg_area_c3",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "off_season_type_c3",
+              "displayName": "off_season_type_c3",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "recommendation_c3",
+              "displayName": "recommendation_c3",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "landcover_c4",
+              "displayName": "landcover_c4",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "percentage_c4",
+              "displayName": "percentage_c4",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total_c4",
+              "displayName": "total_c4",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "classification_c4",
+              "displayName": "classification_c4",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "artificiality_c4",
+              "displayName": "artificiality_c4",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "veg_type_c4",
+              "displayName": "veg_type_c4",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category_c4",
+              "displayName": "category_c4",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "basic_grains_c4",
+              "displayName": "basic_grains_c4",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "natural_pastures_c4",
+              "displayName": "natural_pastures_c4",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "season_c4",
+              "displayName": "season_c4",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "season_type_c4",
+              "displayName": "season_type_c4",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "frequency_c4",
+              "displayName": "frequency_c4",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "water_supply_c4",
+              "displayName": "water_supply_c4",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "non_veg_area_c4",
+              "displayName": "non_veg_area_c4",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "off_season_type_c4",
+              "displayName": "off_season_type_c4",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "recommendation_c4",
+              "displayName": "recommendation_c4",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "902b542a-93ac-4d63-963d-2556b76c4729",
+      "name": "Save to Sheet: LandCover",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2128,
+        -976
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "FUY8w7y42Z4APibm",
+          "name": "Google Service Account account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Supervisor Analysis",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set Filter Date (5 days ago)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Filter Date (5 days ago)": {
+      "main": [
+        [
+          {
+            "node": "Get Existing UUIDs",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Recent Kobo Data (Corrected)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get PSU Extents (Reference)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Existing UUIDs": {
+      "main": [
+        [
+          {
+            "node": "Filter New Records Only",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Filter New Records Only": {
+      "main": [
+        [
+          {
+            "node": "Filter New Records Only1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Recent Kobo Data (Corrected)": {
+      "main": [
+        [
+          {
+            "node": "Process and Validate KoboToolbox Data1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process and Validate KoboToolbox Data1": {
+      "main": [
+        [
+          {
+            "node": "Filter New Records Only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get PSU Extents (Reference)": {
+      "main": [
+        [
+          {
+            "node": "Filter New Records Only1",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Filter New Records Only1": {
+      "main": [
+        [
+          {
+            "node": "Geo-Validation & Map Engine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean HTML (Safety Net)1": {
+      "main": [
+        [
+          {
+            "node": "Send Daily Report Email1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Site Data": {
+      "main": [
+        [
+          {
+            "node": "Save to Sheet: Site",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare PSU Data": {
+      "main": [
+        [
+          {
+            "node": "Save to Sheet: PSU",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Geo-Validation & Map Engine": {
+      "main": [
+        [
+          {
+            "node": "Prepare Site Data",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepare PSU Data",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Generate PSU Section HTML",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepare LandCover Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate PSU Section HTML": {
+      "main": [
+        [
+          {
+            "node": "Generate Sites Section HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Supervisor Analysis": {
+      "main": [
+        [
+          {
+            "node": "Merge both",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Sites Section HTML": {
+      "main": [
+        [
+          {
+            "node": "Generate Landcover Section HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge both": {
+      "main": [
+        [
+          {
+            "node": "Clean HTML (Safety Net)1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Landcover Section HTML": {
+      "main": [
+        [
+          {
+            "node": "AI Supervisor Analysis",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge both",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Prepare LandCover Data": {
+      "main": [
+        [
+          {
+            "node": "Save to Sheet: LandCover",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "13f59408-96ef-4387-8cfa-fc5e93aececc",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "d53bca100f8298c30866c0200addad1fcb3d387bddd210800e9ff542ed8c8790"
+  },
+  "id": "guKJSP8xvFzgFg9S",
+  "tags": []
+}

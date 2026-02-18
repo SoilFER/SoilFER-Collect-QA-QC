@@ -1,0 +1,442 @@
+=== SYSTEM INFORMATION ===
+Linux small-20250401-n8n 5.15.0-1083-gcp #92~20.04.1-Ubuntu SMP Tue Apr 29 09:12:55 UTC 2025 x86_64 x86_64 x86_64 GNU/Linux
+
+NAME="Ubuntu"
+VERSION="20.04.6 LTS (Focal Fossa)"
+ID=ubuntu
+ID_LIKE=debian
+PRETTY_NAME="Ubuntu 20.04.6 LTS"
+VERSION_ID="20.04"
+HOME_URL="https://www.ubuntu.com/"
+SUPPORT_URL="https://help.ubuntu.com/"
+BUG_REPORT_URL="https://bugs.launchpad.net/ubuntu/"
+PRIVACY_POLICY_URL="https://www.ubuntu.com/legal/terms-and-policies/privacy-policy"
+VERSION_CODENAME=focal
+UBUNTU_CODENAME=focal
+
+=== CPU INFO ===
+CPU(s):                               2
+On-line CPU(s) list:                  0,1
+Thread(s) per core:                   2
+Core(s) per socket:                   1
+Model name:                           Intel(R) Xeon(R) CPU @ 2.20GHz
+NUMA node0 CPU(s):                    0,1
+
+=== MEMORY INFO ===
+              total        used        free      shared  buff/cache   available
+Mem:          3.8Gi       744Mi       2.0Gi       1.0Mi       1.1Gi       2.8Gi
+Swap:            0B          0B          0B
+
+=== DISK USAGE ===
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root        39G   20G   20G  50% /
+devtmpfs        2.0G     0  2.0G   0% /dev
+tmpfs           2.0G     0  2.0G   0% /dev/shm
+tmpfs           391M  1.6M  390M   1% /run
+tmpfs           5.0M     0  5.0M   0% /run/lock
+tmpfs           2.0G     0  2.0G   0% /sys/fs/cgroup
+/dev/loop0       64M   64M     0 100% /snap/core20/2669
+/dev/loop1       64M   64M     0 100% /snap/core20/2686
+/dev/loop2       74M   74M     0 100% /snap/core22/2163
+/dev/loop3       74M   74M     0 100% /snap/core22/2193
+/dev/loop4      438M  438M     0 100% /snap/google-cloud-cli/389
+/dev/loop5      455M  455M     0 100% /snap/google-cloud-cli/412
+/dev/loop6       92M   92M     0 100% /snap/lxd/32662
+/dev/loop8       51M   51M     0 100% /snap/snapd/25577
+/dev/loop7       51M   51M     0 100% /snap/snapd/25202
+/dev/loop9       92M   92M     0 100% /snap/lxd/36554
+/dev/sda15      105M  6.1M   99M   6% /boot/efi
+tmpfs           391M     0  391M   0% /run/user/1001
+
+=== DOCKER INFORMATION ===
+Docker version 28.0.4, build b8034c0
+
+Command 'docker-compose' not found, but can be installed with:
+
+snap install docker          # version 28.4.0, or
+apt  install docker-compose  # version 1.25.0-1
+
+See 'snap info docker' for additional versions.
+
+
+=== RUNNING CONTAINERS ===
+CONTAINER ID   IMAGE                           COMMAND                  CREATED       STATUS                 PORTS                                                                                                                       NAMES
+28486209b98f   mi-stack-validation_dashboard   "docker-entrypoint.s…"   2 hours ago   Up 2 hours (healthy)   3000/tcp                                                                                                                    validation_dashboard
+2ea2a06f10e4   docker.n8n.io/n8nio/n8n         "tini -- /docker-ent…"   2 weeks ago   Up 18 hours            5678/tcp                                                                                                                    n8n
+5c65ab61c742   mi-stack-mcp_raster_server      "python mcp_raster_s…"   2 weeks ago   Up 18 hours            0.0.0.0:8002->8002/tcp, [::]:8002->8002/tcp                                                                                 mcp_raster_server
+da8edb37bdf2   nginx:alpine                    "/docker-entrypoint.…"   2 weeks ago   Up 18 hours            80/tcp                                                                                                                      metadata_server
+842e6c8c2018   mi-stack-cog_querier            "uvicorn main:app --…"   2 weeks ago   Up 18 hours            8001/tcp                                                                                                                    cog_querier
+660fc8f5fa98   mi-stack-leaflet_server         "/docker-entrypoint.…"   2 weeks ago   Up 18 hours            80/tcp                                                                                                                      leaflet_server
+4e89c69a79c8   mi-stack-chat_app               "/docker-entrypoint.…"   2 weeks ago   Up 18 hours            80/tcp                                                                                                                      chat_app
+08fd9a3576a9   traefik:v2.10                   "/entrypoint.sh --ap…"   2 weeks ago   Up 18 hours            0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp, 0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp   traefik
+
+=== DOCKER IMAGES ===
+REPOSITORY                      TAG       IMAGE ID       CREATED         SIZE
+mi-stack-validation_dashboard   latest    170e33b7a27e   2 hours ago     379MB
+<none>                          <none>    8b46d53c0a37   15 hours ago    379MB
+<none>                          <none>    0e1ef6af874e   18 hours ago    379MB
+mi-stack-leaflet_server         latest    2758022c90bb   3 months ago    52.6MB
+mi-stack-chat_app               latest    839136787386   3 months ago    52.6MB
+mi-stack-mcp_raster_server      latest    5e898020811e   3 months ago    1.39GB
+mi-stack-cog_querier            latest    8bd6f0011520   3 months ago    1.16GB
+docker.n8n.io/n8nio/n8n         latest    e520f5808661   4 months ago    974MB
+nginx                           alpine    4a86014ec699   4 months ago    52.5MB
+traefik                         v2.10     ee69e8120b64   23 months ago   153MB
+
+=== DOCKER NETWORKS ===
+NETWORK ID     NAME              DRIVER    SCOPE
+4a30e8b7aea5   bridge            bridge    local
+e83250a06c5a   host              host      local
+13d03c5d09de   mi-stack_webnet   bridge    local
+c613857d40c6   none              null      local
+
+=== DOCKER VOLUMES ===
+DRIVER    VOLUME NAME
+
+=== DIRECTORY STRUCTURE ===
+/opt/mi-stack
+
+total 836K
+drwxr-xr-x 15 angelini75 angelini75 4.0K Jan  7 13:49 .
+drwxr-xr-x  5 root       root       4.0K Apr  4  2025 ..
+-rw-rw-r--  1 angelini75 angelini75  573 Sep 19 16:11 .env
+-rw-rw-r--  1 angelini75 angelini75  574 Apr  4  2025 .env.example
+drwxrwxr-x  8 angelini75 angelini75 4.0K Apr  4  2025 .git
+-rw-rw-r--  1 angelini75 angelini75  475 Apr  4  2025 .gitignore
+-rw-rw-r--  1 angelini75 angelini75    0 Aug  2 23:05 =
+-rw-rw-r--  1 angelini75 angelini75    0 Aug  2 23:05 CACHED
+-rw-rw-r--  1 angelini75 angelini75 1.3K Apr  4  2025 README.md
+-rw-rw-r--  1 angelini75 angelini75    0 Aug  2 23:05 [mcp_raster_server
+-rw-rw-r--  1 angelini75 angelini75    0 Aug  2 23:05 [mcp_raster_server]
+drwxrwxr-x  2 angelini75 angelini75 4.0K Aug  3 00:15 chat-app
+drwxrwxr-x  3 angelini75 angelini75 4.0K Apr  3  2025 cog_querier
+-rw-rw-r--  1 angelini75 angelini75 5.5K Jan  7 13:49 collect_system_info.sh
+-rw-rw-r--  1 angelini75 angelini75   22 Jan  7 13:28 dependencies_info.txt
+-rw-rw-r--  1 angelini75 angelini75  518 Aug  2 22:51 docker-compose-fix.yml
+-rw-rw-r--  1 angelini75 angelini75 7.6K Dec 21 22:58 docker-compose.yml
+-rw-rw-r--  1 angelini75 angelini75 4.8K Sep 18 16:08 docker-compose.yml.backup
+-rw-rw-r--  1 angelini75 angelini75 4.1K Aug  2 23:13 docker-compose.yml.bak
+-rw-rw-r--  1 angelini75 angelini75 6.7K Apr  2  2025 docker-compose.yml.save
+-rw-rw-r--  1 angelini75 angelini75 5.9K Sep 19 16:43 docker-compose.yml.save.1
+-rw-rw-r--  1 angelini75 angelini75 7.7K Jan  7 13:28 docker_compose_info.txt
+-rw-rw-r--  1 angelini75 angelini75  13K Dec 20 14:27 docker_dashboard.zip
+-rw-rw-r--  1 angelini75 angelini75 3.7K Jan  7 13:49 docker_info.txt
+-rw-rw-r--  1 angelini75 angelini75    0 Aug  2 23:05 exporting
+-rw-rw-r--  1 angelini75 angelini75   43 Jan  7 13:49 filesystem_info.txt
+drwxr-xr-x  2 angelini75 angelini75 4.0K Sep 28 14:59 leaflet-app
+-rw-rw-r--  1 angelini75 angelini75 3.3K Jan  7 13:34 logs_info.txt
+drwxrwxr-x  3 angelini75 angelini75 4.0K Aug  2 22:54 mcp-server
+drwxrwxr-x  2 angelini75 angelini75 4.0K Aug  2 19:40 metadata-server
+drwxr-xr-x  6 ubuntu     ubuntu     4.0K Jan  7 04:51 n8n_data
+drwxr-xr-x  5 root       root       4.0K Aug  3 00:42 n8n_data_backup_20250803_004253
+-rw-rw-r--  1 angelini75 angelini75    0 Aug  2 23:05 naming
+drwxrwxr-x  2 angelini75 angelini75 4.0K Apr  4  2025 next_improvements
+drwxrwxr-x  2 angelini75 angelini75 4.0K Dec 20 13:41 secrets
+-rw-rw-r--  1 angelini75 angelini75   34 Jan  7 13:28 server_config_info.txt
+-rwxrwxr-x  1 angelini75 angelini75 6.1K Apr  1  2025 setup_leaflet.sh
+drwxrwxrwx  2 angelini75 angelini75 644K Jan  7 11:56 shared_photos
+-rw-rw-r--  1 angelini75 docker     2.0K Jan  7 13:34 system_documentation_20260107.tar.gz
+-rw-rw-r--  1 angelini75 angelini75 2.1K Jan  7 13:49 system_info.txt
+-rw-rw-r--  1 angelini75 angelini75  870 Aug  2 22:11 test_mcp_client.py
+drwxr-xr-x  3 angelini75 angelini75 4.0K Apr  1  2025 traefik_data
+-rw-rw-r--  1 angelini75 angelini75    0 Aug  2 23:05 transferring
+drwxrwxrwx  4 angelini75 angelini75 4.0K Jan  7 11:45 validation_dashboard
+-rw-rw-r--  1 angelini75 angelini75    0 Aug  2 23:05 writing
+
+=== SHARED PHOTOS INFO ===
+4.3G    shared_photos/
+Number of files:
+14886
+
+=== DOCKER COMPOSE CONFIGURATION ===
+services:
+  # --- Traefik: El reverse proxy que maneja el tráfico externo y SSL ---
+  traefik:
+    image: "traefik:v2.10"
+    container_name: "traefik"
+    restart: always
+    command:
+      - "--api.insecure=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.websecure.address=:443"
+      - "--certificatesresolvers.myresolver.acme.email=${LETSENCRYPT_EMAIL}"
+      - "--certificatesresolvers.myresolver.acme.storage=/acme/acme.json"
+      - "--certificatesresolvers.myresolver.acme.httpchallenge=true"
+      - "--certificatesresolvers.myresolver.acme.httpchallenge.entrypoint=web"
+      - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
+      - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
+      - "--accesslog=true"
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8080:8080"
+    volumes:
+      - "/var/run/docker.sock:/var/run/docker.sock:ro"
+      - "./traefik_data/acme:/acme"
+    networks:
+      - webnet
+    labels:
+      - "traefik.http.middlewares.security-headers.headers.framedeny=true"
+      - "traefik.http.middlewares.security-headers.headers.sslredirect=true"
+      - "traefik.http.middlewares.security-headers.headers.browserxssfilter=true"
+      - "traefik.http.middlewares.security-headers.headers.contenttypenosniff=true"
+      - "traefik.http.middlewares.security-headers.headers.forceststheader=true"
+      - "traefik.http.middlewares.security-headers.headers.stsincludesubdomains=true"
+      - "traefik.http.middlewares.security-headers.headers.stsseconds=31536000"
+      - "traefik.http.middlewares.security-headers.headers.stspreload=true"
+
+  # --- n8n: La herramienta de automatización ---
+  n8n:
+    image: docker.n8n.io/n8nio/n8n
+    container_name: n8n
+    restart: always
+iew specific sections
+cat system_info.txt
+cat docker_info.txt
+cat logs_info.txt
+    environment:
+      - N8N_WEBHOOK_URL=https://n8n.soildecisions.com/
+      - WEBHOOK_URL=https://n8n.soildecisions.com/
+      - N8N_PORT=5678
+      - N8N_PAYLOAD_SIZE_MAX=16
+      - N8N_METRICS=false
+      - N8N_PROTOCOL=https
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=${N8N_BASIC_AUTH_USER}
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_BASIC_AUTH_PASSWORD}
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY}
+      - GENERIC_TIMEZONE=${TIMEZONE}
+      - TZ=${TIMEZONE}
+      - N8N_TRUST_PROXY=true
+    volumes:
+      - ./n8n_data:/home/node/.n8n
+      - ./shared_photos:/files/photos
+    networks:
+      - webnet
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.n8n-http.rule=Host(`${N8N_HOST}`)"
+      - "traefik.http.routers.n8n-http.entrypoints=web"
+      - "traefik.http.routers.n8n-secure.rule=Host(`${N8N_HOST}`)"
+      - "traefik.http.routers.n8n-secure.entrypoints=websecure"
+      - "traefik.http.routers.n8n-secure.tls=true"
+      - "traefik.http.routers.n8n-secure.tls.certresolver=myresolver"
+      - "traefik.http.services.n8n.loadbalancer.server.port=5678"
+      - "traefik.docker.network=mi-stack_webnet"
+      - "traefik.http.middlewares.n8n-headers.headers.customrequestheaders.X-Robots-Tag=noindex,nofollow"
+      - "traefik.http.middlewares.n8n-cors-headers.headers.accessControlAllowOriginList=https://map.soildecisions.com"
+      - "traefik.http.middlewares.n8n-cors-headers.headers.accessControlAllowMethods=GET,OPTIONS,POST"
+      - "traefik.http.middlewares.n8n-cors-headers.headers.accessControlAllowHeaders=Content-Type"
+      - "traefik.http.routers.n8n-secure.middlewares=n8n-headers,n8n-cors-headers@docker"
+
+      
+  # --- COG Querier: Servicio para consultar COGs ---
+  cog_querier:
+    build: ./cog_querier
+    container_name: cog_querier
+    restart: always
+    environment:
+      - GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+    networks:
+      - webnet
+    volumes:
+      - ./cog_querier:/app
+
+  # --- Leaflet Server: Servidor web Nginx ---
+  leaflet_server:
+    build: /opt/mi-stack/leaflet-app
+    container_name: leaflet_server
+    restart: always
+    networks:
+      - webnet
+    volumes:
+      - ./leaflet-app:/usr/share/nginx/html:ro
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.leaflet-http.rule=Host(`map.soildecisions.com`)"
+      - "traefik.http.routers.leaflet-http.entrypoints=web"
+      - "traefik.http.routers.leaflet-secure.rule=Host(`map.soildecisions.com`)"
+      - "traefik.http.routers.leaflet-secure.entrypoints=websecure"
+      - "traefik.http.routers.leaflet-secure.tls=true"
+      - "traefik.http.routers.leaflet-secure.tls.certresolver=myresolver"
+      - "traefik.http.services.leaflet.loadbalancer.server.port=80"
+      - "traefik.docker.network=mi-stack_webnet"
+      #- "traefik.http.routers.leaflet-secure.middlewares=security-headers"
+      - "traefik.http.routers.leaflet-root.rule=Host(`soildecisions.com`)"
+      - "traefik.http.routers.leaflet-root.entrypoints=websecure"
+      - "traefik.http.routers.leaflet-root.tls=true"
+      - "traefik.http.routers.leaflet-root.tls.certresolver=myresolver"
+      #- "traefik.http.routers.leaflet-root.middlewares=security-headers"
+
+  # --- Metadata Server: Servir metadatos ---
+  metadata_server:
+    image: nginx:alpine
+    container_name: metadata_server
+    restart: unless-stopped
+    volumes:
+      - ./metadata-server:/usr/share/nginx/html:ro
+    networks:
+      - webnet
+
+  # --- MCP Raster Server: Servidor HTTP inteligente ---
+  mcp_raster_server:
+    build: ./mcp-server
+    container_name: mcp_raster_server
+    restart: unless-stopped
+    depends_on:
+      - metadata_server
+    networks:
+      - webnet
+    ports:
+      - "8002:8002"
+    environment:
+      - METADATA_URL=http://metadata_server/metadata_philippines.json
+
+# --- Red interna ---
+  # --- Chat App: Nueva interfaz de chat con IA ---
+  chat_app:
+    build: ./chat-app
+    container_name: chat_app
+    restart: unless-stopped
+    networks:
+      - webnet
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.chat-http.rule=Host(`chat.soildecisions.com`)"
+      - "traefik.http.routers.chat-secure.rule=Host(`chat.soildecisions.com`)"
+      - "traefik.http.routers.chat-http.entrypoints=web"
+      - "traefik.http.routers.chat-secure.entrypoints=websecure"
+      - "traefik.http.routers.chat-secure.tls=true"
+      - "traefik.http.routers.chat-secure.tls.certresolver=myresolver"
+      - "traefik.http.services.chat.loadbalancer.server.port=80"
+      - "traefik.docker.network=mi-stack_webnet"
+      #- "traefik.http.routers.chat-secure.middlewares=security-headers"
+
+# --- Validation Dashboard ---
+  validation_dashboard:
+    build:
+      context: ./validation_dashboard
+      dockerfile: Dockerfile
+    container_name: validation_dashboard
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - API_KEY=ymT/DcHV8pk8qiEHQ/bBknTDWNgOJhiMAVaYOSCbjYg=
+    volumes:
+      - ./secrets:/app/secrets:ro
+      - ./shared_photos:/app/public/photos
+    networks:
+      - webnet
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.validation.rule=Host(`validate.soildecisions.com`)"
+      - "traefik.http.routers.validation.entrypoints=websecure"
+      - "traefik.http.routers.validation.tls=true"
+      - "traefik.http.routers.validation.tls.certresolver=myresolver"
+      - "traefik.http.services.validation.loadbalancer.server.port=3000"
+      # Redirección HTTP -> HTTPS
+      - "traefik.http.routers.validation-http.rule=Host(`validate.soildecisions.com`)"
+      - "traefik.http.routers.validation-http.entrypoints=web"
+      - "traefik.http.routers.validation-http.middlewares=redirect-to-https"
+      - "traefik.docker.network=mi-stack_webnet"
+
+networks:
+  webnet:
+    driver: bridge
+
+# --- Volúmenes ---
+volumes:
+  n8n_data:
+  traefik_data:
+
+  # --- Chat App: Nueva interfaz de chat con IA ---
+
+=== PACKAGE.JSON ===
+package.json not found
+
+=== CONTAINER LOGS ===
+Container: validation_dashboard
+
+Validation Dashboard running on port 3000
+Serving local photos from: /app/public/photos
+API Upload endpoint: POST /api/upload
+API Key configured: No (using default)
+Google Auth Client initialized
+[UPLOAD] Saved: upload_1767786852866.jpg (558588 bytes)
+[UPLOAD] Saved: upload_1767786854876.jpg (535757 bytes)
+[UPLOAD] Saved: upload_1767786856839.jpg (549385 bytes)
+[UPLOAD] Saved: upload_1767786858813.jpg (549211 bytes)
+[UPLOAD] Saved: upload_1767786862974.jpg (540495 bytes)
+[UPLOAD] Saved: upload_1767786864672.jpg (508517 bytes)
+[UPLOAD] Saved: upload_1767786866636.jpg (529641 bytes)
+[UPLOAD] Saved: upload_1767786868659.jpg (554112 bytes)
+[UPLOAD] Saved: upload_1767786876197.jpg (406435 bytes)
+[UPLOAD] Saved: upload_1767786878149.jpg (528492 bytes)
+[UPLOAD] Saved: upload_1767786880108.jpg (506835 bytes)
+[UPLOAD] Saved: upload_1767786881809.jpg (538870 bytes)
+[UPLOAD] Saved: upload_1767786895197.jpg (490935 bytes)
+[UPLOAD] Saved: upload_1767786897202.jpg (436821 bytes)
+[UPLOAD] Saved: upload_1767786898958.jpg (388164 bytes)
+[UPLOAD] Saved: upload_1767786900868.jpg (474161 bytes)
+[UPLOAD] Saved: upload_1767786905505.jpg (432898 bytes)
+[UPLOAD] Saved: upload_1767786907388.jpg (424497 bytes)
+[UPLOAD] Saved: upload_1767786909238.jpg (485745 bytes)
+[UPLOAD] Saved: upload_1767786911160.jpg (534817 bytes)
+[UPLOAD] Saved: upload_1767786920737.jpg (418424 bytes)
+[UPLOAD] Saved: upload_1767786922479.jpg (310025 bytes)
+[UPLOAD] Saved: upload_1767786924269.jpg (438334 bytes)
+[UPLOAD] Saved: upload_1767786931584.jpg (507747 bytes)
+[UPLOAD] Saved: upload_1767786933020.jpg (538643 bytes)
+[UPLOAD] Saved: upload_1767786934382.jpg (445287 bytes)
+[UPLOAD] Saved: upload_1767786936669.jpg (511721 bytes)
+[UPLOAD] Saved: upload_1767786945469.jpg (491086 bytes)
+[UPLOAD] Saved: upload_1767786947450.jpg (517414 bytes)
+[UPLOAD] Saved: upload_1767786949480.jpg (515749 bytes)
+[UPLOAD] Saved: upload_1767786950928.jpg (488167 bytes)
+[UPLOAD] Saved: upload_1767786954888.jpg (482043 bytes)
+[UPLOAD] Saved: upload_1767786956864.jpg (536211 bytes)
+[UPLOAD] Saved: upload_1767786958841.jpg (473666 bytes)
+[UPLOAD] Saved: upload_1767786960009.jpg (393674 bytes)
+[UPLOAD] Saved: upload_1767786964653.jpg (465338 bytes)
+[UPLOAD] Saved: upload_1767786966645.jpg (515739 bytes)
+[UPLOAD] Saved: upload_1767786968471.jpg (448674 bytes)
+[UPLOAD] Saved: upload_1767786970399.jpg (480759 bytes)
+[UPLOAD] Saved: upload_1767786975052.jpg (407979 bytes)
+[UPLOAD] Saved: upload_1767786976987.jpg (431396 bytes)
+[UPLOAD] Saved: upload_1767786978302.jpg (398810 bytes)
+[UPLOAD] Saved: upload_1767786980150.jpg (425853 bytes)
+[UPLOAD] Saved: upload_1767786985021.jpg (301620 bytes)
+[UPLOAD] Saved: upload_1767786986964.jpg (383155 bytes)
+[UPLOAD] Saved: upload_1767786988274.jpg (282313 bytes)
+[UPLOAD] Saved: upload_1767786989746.jpg (289298 bytes)
+[UPLOAD] Saved: upload_1767786994536.jpg (435000 bytes)
+[UPLOAD] Saved: upload_1767786996481.jpg (420829 bytes)
+[UPLOAD] Saved: upload_1767786998449.jpg (471371 bytes)
+[UPLOAD] Saved: upload_1767787000376.jpg (418006 bytes)
+[UPLOAD] Saved: upload_1767787005436.jpg (407227 bytes)
+[UPLOAD] Saved: upload_1767787007952.jpg (363107 bytes)
+[UPLOAD] Saved: upload_1767787010136.jpg (442346 bytes)
+[UPLOAD] Saved: upload_1767787011366.jpg (452984 bytes)
+=== LISTENING PORTS ===
+tcp   LISTEN  0       4096       127.0.0.53%lo:53          0.0.0.0:*            
+tcp   LISTEN  0       4096             0.0.0.0:443         0.0.0.0:*            
+tcp   LISTEN  0       4096             0.0.0.0:80          0.0.0.0:*            
+tcp   LISTEN  0       128              0.0.0.0:22          0.0.0.0:*            
+tcp   LISTEN  0       4096             0.0.0.0:8080        0.0.0.0:*            
+tcp   LISTEN  0       4096             0.0.0.0:8002        0.0.0.0:*            
+tcp   LISTEN  0       4096                [::]:443            [::]:*            
+tcp   LISTEN  0       4096                [::]:80             [::]:*            
+tcp   LISTEN  0       128                 [::]:22             [::]:*            
+tcp   LISTEN  0       4096                [::]:8080           [::]:*            
+tcp   LISTEN  0       4096                [::]:8002           [::]:*            
+
+=== GCP VM METADATA ===
+small-20250401-n8n
+projects/598226237930/zones/southamerica-east1-c
+projects/598226237930/machineTypes/e2-medium
+
+=== DOCUMENTATION COLLECTED ===
+Generated on: Wed Jan  7 13:49:51 UTC 2026

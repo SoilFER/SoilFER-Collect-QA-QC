@@ -1,0 +1,42 @@
+# ===== Python =====
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# ===== Node.js =====
+node_modules/
+dist/
+.cache/
+*.tsbuildinfo
+
+# ===== Large data files (Kobo exports, Sheet exports) =====
+input json/*.json
+google sheet/*.xlsx
+
+# ===== Secrets & credentials =====
+.env
+.env.*
+*.pem
+*.key
+credentials.json
+service-account*.json
+secrets/
+
+# ===== OS & IDE =====
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/
+*.code-workspace
+
+# ===== Claude Code =====
+.claude/
+
+# ===== Misc =====
+nul
+*.bak
+*.log
+*.tmp

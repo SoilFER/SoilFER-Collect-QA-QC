@@ -1,0 +1,163 @@
+{
+  "country_code": "GTM",
+  "country_name": "Guatemala",
+  "kobo_asset_id": "aYU8RNGWtCtwTJh2ph6FdM",
+  "kobo_host": "kf.soilfer-data.fao.org",
+
+  "field_map": {
+    "_comment": "Multi-version path resolution: arrays are ordered [V3, V2, V1] — use first non-null",
+
+    "identifiers": {
+      "uuid": "_uuid",
+      "submission_time": "_submission_time",
+      "start": "start",
+      "today": "today",
+      "surveyor": "soilFER_collect/section0_general_Info/surveyor_name",
+      "surveyor_fallback": "username",
+      "form_version": "__version__",
+      "deviceid": "deviceid"
+    },
+
+    "site_identification": {
+      "site_id": "soilFER_collect/soil_description_sampling/Site_identification/site_id",
+      "province": "soilFER_collect/soil_description_sampling/Site_identification/selected_province",
+      "accessibility": "soilFER_collect/soil_description_sampling/Site_identification/accessibility_status",
+      "rejected_unit": "soilFER_collect/soil_description_sampling/Site_identification/rejected_unit",
+      "geopoint": "soilFER_collect/soil_description_sampling/Site_identification/geopoint",
+      "geolocation_array": "_geolocation"
+    },
+
+    "psu_derivation": {
+      "method": "split_site_id",
+      "split_regex": "[-_]",
+      "take_index": 0,
+      "_comment": "Example: GTM0286_6_1C -> GTM0286"
+    },
+
+    "country_code_derivation": {
+      "method": "substring",
+      "start": 0,
+      "length": 3,
+      "_comment": "First 3 chars of site_id -> GTM"
+    },
+
+    "sampling_status": {
+      "sampling_succeeded": "soilFER_collect/soil_description_sampling/sampling_status/sampling_succeeded"
+    },
+
+    "subsampling_points": {
+      "R0": {
+        "d1": "soilFER_collect/soil_description_sampling/sampling/sample_R0/d1_r0",
+        "subsoil_gate": "soilFER_collect/soil_description_sampling/sampling/sample_R0/subsoil_r0",
+        "d2": "soilFER_collect/soil_description_sampling/sampling/sample_R0/d2_r0"
+      },
+      "P1": {
+        "d1": "soilFER_collect/soil_description_sampling/sampling/sample_P1/d1_p1",
+        "subsoil_gate": "soilFER_collect/soil_description_sampling/sampling/sample_P1/subsoil_p1",
+        "d2": "soilFER_collect/soil_description_sampling/sampling/sample_P1/d2_p1"
+      },
+      "P2": {
+        "d1": "soilFER_collect/soil_description_sampling/sampling/sample_P2/d1_p2",
+        "subsoil_gate": "soilFER_collect/soil_description_sampling/sampling/sample_P2/subsoil_p2",
+        "d2": "soilFER_collect/soil_description_sampling/sampling/sample_P2/d2_p2"
+      },
+      "P3": {
+        "d1": "soilFER_collect/soil_description_sampling/sampling/sample_P3/d1_p3",
+        "subsoil_gate": "soilFER_collect/soil_description_sampling/sampling/sample_P3/subsoil_p3",
+        "d2": "soilFER_collect/soil_description_sampling/sampling/sample_P3/d2_p3"
+      }
+    },
+
+    "calculated_fields": {
+      "average_d1": "soilFER_collect/soil_description_sampling/sampling/sample_P3/average_d1",
+      "average_d2": "soilFER_collect/soil_description_sampling/sampling/sample_P3/average_d2"
+    },
+
+    "barcodes": {
+      "topsoil": "soilFER_collect/soil_description_sampling/barcode_scan/barcode_d1",
+      "subsoil": "soilFER_collect/soil_description_sampling/barcode_scan/barcode_d2"
+    },
+
+    "photos": {
+      "directional": {
+        "north": [
+          "soilFER_collect/landscape_description/land_feature_photos/photo_north",
+          "soilFER_collect/soil_description_sampling/erosion_status/land_feature_photos/photo_north"
+        ],
+        "east": [
+          "soilFER_collect/landscape_description/land_feature_photos/photo_east",
+          "soilFER_collect/soil_description_sampling/erosion_status/land_feature_photos/photo_east"
+        ],
+        "south": [
+          "soilFER_collect/landscape_description/land_feature_photos/photo_south",
+          "soilFER_collect/soil_description_sampling/erosion_status/land_feature_photos/photo_south"
+        ],
+        "west": [
+          "soilFER_collect/landscape_description/land_feature_photos/photo_west",
+          "soilFER_collect/soil_description_sampling/erosion_status/land_feature_photos/photo_west"
+        ]
+      },
+      "soil": {
+        "soil_photo_1": [
+          "soilFER_collect/soil_description_sampling/soil_description/land_feature_photos_001/photo_soil1",
+          "soilFER_collect/land_feature_photos_001/photo_soil1"
+        ],
+        "soil_photo_2": [
+          "soilFER_collect/soil_description_sampling/soil_description/land_feature_photos_001/photo_soil2",
+          "soilFER_collect/land_feature_photos_001/photo_soil2"
+        ]
+      }
+    },
+
+    "soil_description": {
+      "rockiness": "soilFER_collect/soil_description_sampling/soil_description/rockiness",
+      "drainage_d1": "soilFER_collect/soil_description_sampling/soil_description/drainage_status_d1",
+      "drainage_d2": "soilFER_collect/soil_description_sampling/soil_description/drainage_status_d2",
+      "surface_cracks": "soilFER_collect/soil_description_sampling/soil_description/surface_cracks1",
+      "color_d1": "soilFER_collect/soil_description_sampling/soil_description/color_d1",
+      "color_d2": "soilFER_collect/soil_description_sampling/soil_description/color_d2"
+    },
+
+    "landscape": {
+      "landform": [
+        "soilFER_collect/landscape_description/landform_classification",
+        "soilFER_collect/soil_description_sampling/landscape_description/landform_classification",
+        "soilFER_collect/soil_description_sampling/erosion_status/landscape_description/landform_classification"
+      ]
+    },
+
+    "comments": {
+      "final_comments": [
+        "soilFER_collect/group_we8pb85/final_comments_site",
+        "soilFER_collect/soil_description_sampling/final_comments_site"
+      ]
+    },
+
+    "manual_coordinates": {
+      "lat": [
+        "soilFER_collect/Coordinates/GSP_Lat_decimal_degree",
+        "soilFER_collect/Coordenadas_GSP_La_ud_grados_decimales"
+      ],
+      "lon": [
+        "soilFER_collect/Coordinates/GSP_Lon_decimal_degree",
+        "soilFER_collect/Coordenadas_GSP_Lo_ud_grados_decimales"
+      ]
+    },
+
+    "attachments": "_attachments"
+  },
+
+  "validation_rules": {
+    "site_id_regex": "^GTM\\d{3,5}[-_]\\d+[-_]\\d+[A-Z]?$",
+    "barcode_regex": ".{5,}",
+    "barcode_regex_comment": "Generic default — to be refined with actual barcode pattern",
+    "min_topsoil_depth_cm": 10,
+    "min_subsoil_depth_cm": 40,
+    "min_survey_duration_min": 5,
+    "max_survey_duration_min": 480,
+    "max_gps_accuracy_m": 50,
+    "required_directional_photos": ["north", "east", "south", "west"],
+    "required_soil_photos": ["soil_photo_1"],
+    "expected_subsampling_points": 4
+  }
+}
