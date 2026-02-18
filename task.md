@@ -18,7 +18,7 @@ If you need a decision (stack choice, schema, deployment option), propose one re
 ### Part A — n8n workflow (runs locally on my laptop)
 - n8n URL: http://localhost:5678/
 - Purpose: ingest Kobo submissions, run deterministic QC engine (or call the VM), and write/update a Google Sheet that is the system-of-record for QA/QC state.
-- Requirement: like the land-cover system, the Google Sheet is updated both:
+- Requirement: the Google Sheet is updated both:
   - by n8n ingestion (new records)
   - by actions in the web validation app (human decisions/corrections)
 
@@ -29,16 +29,17 @@ If you need a decision (stack choice, schema, deployment option), propose one re
 
 ## Inputs you MUST use
 1) Kobo XLSForm (field logic and exact variable names):
-   - `/mnt/data/GTM - aYU8RNGWtCtwTJh2ph6FdM.xlsx`
-2) Existing architectural principles from my land-cover validation README:
-   - Single validation “Super Node” concept in the workflow
+   - `Kobo Toolbox forms/GTM - aYU8RNGWtCtwTJh2ph6FdM.xlsx`
+2) Existing architectural principles:
+   - Single validation "Super Node" concept in the workflow
    - Dual outputs: site-level + PSU-level
    - Exhaustive HTML reporting rules (no record summarization; email-safe tables; images width:100%, height:auto)
    - Multi-agent validation approach (ID consistency, spatial checks, etc.)
+3) **Land cover validation is OUT OF SCOPE** — it is handled by a separate, existing system. This QA/QC system must NOT include land cover fields, tabs, or validation logic.
 
 ## Scope and constraints
-- This system validates/corrects SOIL SAMPLING FIELD DATA only.
-- Land cover corrections are OUT OF SCOPE (handled elsewhere).
+- This system validates/corrects **SOIL SAMPLING FIELD DATA only**.
+- **Land cover validation is completely OUT OF SCOPE** — handled by a separate existing system. No land cover fields, no LandCover tab, no land cover validation rules.
 - Core validation checks must be deterministic code (no LLM used for deciding pass/fail).
 - Corrections must be proposed and only applied after reviewer acceptance (audit log required).
 - **Phase 1 country: GTM (Guatemala) only.** Other countries (HND, KEN, MOZ, TUN, ZMB, GHA) will be integrated in future phases once GTM is stable.
@@ -187,10 +188,10 @@ STOP for approval.
 
 STEP 1 — Propose Google Sheet schema + tabs
 - Provide exact column names and types (as strings) for:
-  - Sites tab
+  - Sites tab (soil sampling QA/QC only — no land cover columns)
   - PSU Summary tab
   - Audit Log tab
-- Provide a migration plan from the existing land-cover approach.
+- This is a NEW sheet, independent from the existing land-cover sheet.
 STOP for approval.
 
 STEP 2 — Implement validation engine module (deterministic)

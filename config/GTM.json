@@ -3,6 +3,7 @@
   "country_name": "Guatemala",
   "kobo_asset_id": "aYU8RNGWtCtwTJh2ph6FdM",
   "kobo_host": "kf.soilfer-data.fao.org",
+  "google_sheet_id": "1JjRG867pQu3nWK0GbtrGQqXAUp0KuQtMK19MlQ6xsj4",
 
   "field_map": {
     "_comment": "Multi-version path resolution: arrays are ordered [V3, V2, V1] — use first non-null",
